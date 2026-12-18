@@ -1,6 +1,7 @@
 """Command line: unmangle ORIGINAL EDITED, or unmangle check FILE..."""
 
 import argparse
+import gc
 import os
 import sys
 from pathlib import Path
@@ -34,6 +35,8 @@ def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):  # old Windows consoles cannot print every character
             stream.reconfigure(errors="backslashreplace")
+    # Millions of cells, no reference cycles, and a short life: collecting only costs time here.
+    gc.disable()
     arguments = sys.argv[1:] if argv is None else argv
     try:
         if arguments[:1] == ["check"]:
