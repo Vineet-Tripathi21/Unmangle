@@ -8,8 +8,9 @@ from unmangle.encoding import lose_characters
 from unmangle.reading import Reading
 
 _NUMBER = re.compile(r" *([+-]?)([0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE]([+-]?[0-9]+))? *")
-_PLAIN = r"[0-9]+(?:\.[0-9]*)?"
-_GROUPED = r"[0-9]+(?:,[0-9]+)*,[0-9]{3}(?:\.[0-9]*)?"
+# Amounts have at most 20 whole digits here: nobody owns more, and Decimal rounds no further.
+_PLAIN = r"[0-9]{1,20}(?:\.[0-9]*)?"
+_GROUPED = r"(?=[0-9,]{1,26}(?:[^0-9,]|$))[0-9]+(?:,[0-9]+)*,[0-9]{3}(?:\.[0-9]*)?"
 _PERCENT = re.compile(rf" *([+-]?{_PLAIN}) *% *")
 _THOUSANDS = re.compile(rf" *([+-]?{_GROUPED}) *")
 _PARENTHESES = re.compile(rf" *\(({_GROUPED}|{_PLAIN})\) *")
@@ -98,13 +99,24 @@ def _general(value: Decimal) -> str:
         if fits:
             text = _strip_zeros(f"{rounded:f}")
             return f"-{text}" if value < 0 and text != "0" else text
-    mantissa, exponent = f"{value:.5E}".split("E")
-    return f"{_strip_zeros(mantissa)}E{int(exponent):+03d}"
+    mantissa, exponent = _mantissa(value, 5)
+    return f"{_strip_zeros(mantissa)}E{exponent:+03d}"
 
 
 def _scientific(value: Decimal) -> str:
-    mantissa, exponent = f"{value:.2E}".split("E")
-    return f"{mantissa}E{int(exponent) if value else 0:+03d}"
+    mantissa, exponent = _mantissa(value, 2)
+    return f"{mantissa}E{exponent:+03d}"
+
+
+def _mantissa(value: Decimal, decimals: int) -> tuple[str, int]:
+    """64.65E8 is 6.47E+09: Excel rounds halves up, while Python's formatting does not."""
+    if not value:
+        return f"{0:.{decimals}f}", 0
+    exponent = value.adjusted()
+    rounded = round_half_up(value.scaleb(-exponent), decimals)
+    if abs(rounded) >= 10:
+        return f"{rounded / 10:.{decimals}f}", exponent + 1
+    return f"{rounded:f}", exponent
 
 
 def _rescientific(shown: str) -> Decimal:
@@ -158,7 +170,7 @@ def read_thousands(text: str) -> Reading | None:
         shown = _THOUSANDS.fullmatch(saved)
         return shown is not None and _same_amount(amount, shown[1])
 
-    return Reading("thousands", ("thousands", _two_decimals(amount)), shown_by)
+    return Reading("thousands", amount_key(amount), shown_by)
 
 
 def read_parentheses(text: str) -> Reading | None:
@@ -170,7 +182,12 @@ def read_parentheses(text: str) -> Reading | None:
     return None if value is None else number_reading(value, text, "number-format")
 
 
-def _parse_money(text: str) -> tuple[str, str] | None:
+def amount_key(amount: str) -> tuple[str, str]:
+    """The same key as the plain number has, since a lossy save can remove the currency symbol."""
+    return "number", _strip_zeros(f"{_two_decimals(amount):f}")
+
+
+def parse_money(text: str) -> tuple[str, str] | None:
     """The symbol and the signed amount: -₹500 and ₹ -500 are the same."""
     match = _MONEY.fullmatch(text)
     if not match or (match[1] and match[3]):
@@ -179,14 +196,14 @@ def _parse_money(text: str) -> tuple[str, str] | None:
 
 
 def read_money(text: str) -> Reading | None:
-    money = _parse_money(text)
+    money = parse_money(text)
     if not money:
         return None
     symbol, amount = money
     symbols = symbol, lose_characters(symbol)
 
     def shown_by(saved: str) -> bool:
-        shown = _parse_money(saved)
+        shown = parse_money(saved)
         return shown is not None and shown[0] in symbols and _same_amount(amount, shown[1])
 
-    return Reading("currency", ("money", _two_decimals(amount)), shown_by)
+    return Reading("currency", amount_key(amount), shown_by)

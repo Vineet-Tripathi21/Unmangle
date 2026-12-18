@@ -139,3 +139,12 @@ def test_whatever_is_explained_can_also_be_paired(original, saved, order):
 def test_the_shortcut_for_plain_integers_changes_no_key(number, zeros):
     text = ("0" * zeros + str(number))[:11]
     assert match_key(text) == read_number(text).key
+
+
+numberlike = st.text(st.sampled_from("0123456789" * 3 + ".,%₹$()+-=*/^Ee: "), max_size=80)
+
+
+@given(numberlike, numberlike, st.sampled_from(["dmy", "mdy", "ymd"]))
+def test_nothing_that_looks_like_a_number_can_crash_it(original, saved, order):
+    explain(original, saved, order)
+    match_key(original)

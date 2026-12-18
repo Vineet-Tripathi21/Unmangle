@@ -15,7 +15,9 @@ from unmangle import arithmetic
 from unmangle.dates import date_key, read_date, read_time, shows_serial
 from unmangle.encoding import lose_characters, misread_as_cp1252
 from unmangle.numeric import (
+    amount_key,
     number_reading,
+    parse_money,
     read_money,
     read_number,
     read_parentheses,
@@ -121,6 +123,8 @@ def match_key(text: str) -> Hashable:
     """
     if text in _ERRORS:
         return _ERROR_KEY
+    if money := parse_money(text):
+        return amount_key(money[1])
     # Mojibake and '?' loss only touch other characters, so plain ASCII is what survives.
     plain = _NOT_PLAIN.sub("", text).strip(" ")
     if plain.isdecimal() and len(plain) <= 11:  # most cells; the long way gives the same key

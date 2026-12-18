@@ -4,6 +4,7 @@ and tight enough that anything quadratic fails."""
 import time
 from contextlib import contextmanager
 
+import pytest
 from helpers import fix
 
 from unmangle.excel import explain
@@ -60,3 +61,16 @@ def test_10_megabyte_cells():
 def test_very_long_number_is_text_not_a_calculation():
     with within(1):
         assert explain("9" * 5_000_000, "1E+300") is None
+
+
+FORMS = ["{}", "₹{}", "-${}", "{}%", "({})", "+{}", "={}*2", "{}.5", "1.{}%"]
+
+
+@pytest.mark.parametrize("form", FORMS)
+@pytest.mark.parametrize("digits", [15, 16, 20, 21, 28, 29, 40, 254, 255, 256, 400])
+def test_numbers_of_any_length_do_not_crash(form, digits):
+    for number in ("9" * digits, ",".join(["999"] * (digits // 3))):
+        original = form.format(number)
+        result = fix(f'id,n\n01,"{original}"\n', 'id,n\n1,"5"\n')
+        assert result.rows[1][0] == "01"
+        assert result.rows[1][1] == "5"

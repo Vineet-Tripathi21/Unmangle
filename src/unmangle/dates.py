@@ -25,7 +25,7 @@ _DAY_NAME = re.compile(r"([0-9]{1,2})[-/ ]?" + _NAME, re.I)
 _DAY_NAME_YEAR = re.compile(r"([0-9]{1,2})[-/ ]?" + _NAME + r"[-/ ,]+([0-9]{2}|[0-9]{4})", re.I)
 _NAME_DAY_YEAR = re.compile(_NAME + r"[- ]?([0-9]{1,2}),? *([0-9]{4})", re.I)
 _THREE_NUMBERS = re.compile(
-    r"([0-9]{1,4})([-/.])([0-9]{1,2})\2([0-9]{4}|[0-9]{1,2})"
+    r"([0-9]{1,4})(?:[-/]([0-9]{1,2})[-/]|\.([0-9]{1,2})\.)([0-9]{4}|[0-9]{1,2})"
     r"(?: +([0-9]{1,2}):([0-9]{2})(?::[0-9]{2}(?:\.[0-9]+)?)?)?"
 )
 _CLOCK = re.compile(r"([0-9]{1,4}):([0-9]{1,2})(?::([0-9]{1,2})(\.[0-9]+)?)? *([ap]m)?", re.I)
@@ -87,7 +87,7 @@ def parse_date(text: str, order: str) -> Calendar | None:
 
 
 def _three_numbers(match: re.Match[str], order: str) -> Calendar | None:
-    parts = match[1], match[3], match[4]
+    parts = match[1], match[2] or match[3], match[4]
     if len(match[1]) == 4:
         order = "ymd"
     elif len(match[1]) == 3 or (order == "ymd" and len(match[4]) == 4):
@@ -155,7 +155,7 @@ def date_key(text: str) -> Reading | None:
     text = text.strip(" ")
     patterns = (_TWO_NUMBERS, _NAME_FIRST, _DAY_NAME, _DAY_NAME_YEAR, _NAME_DAY_YEAR)
     if match := _THREE_NUMBERS.fullmatch(text):
-        parts = [match[1], match[3], match[4]]
+        parts = [match[1], match[2] or match[3], match[4]]
         time = (int(match[5]), int(match[6])) if match[5] else ()
     elif match := next(filter(None, (p.fullmatch(text) for p in patterns)), None):
         parts, time = list(match.groups()), ()
