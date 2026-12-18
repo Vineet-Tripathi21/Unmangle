@@ -55,6 +55,19 @@ try {
             $sheet.Columns.Item(6).NumberFormat = 'General'
         }
     }
+
+    # The trap on the web page: every ID ends up the same, the rows move, and three cells are
+    # really edited. One of those edits (MARCH3) is damaged by Excel as soon as it is typed.
+    $dir = Join-Path $PSScriptRoot '..\examples\trap' | Resolve-Path
+    Save-Roundtrip 'original.csv' 'after_excel.csv' $CsvUtf8 {
+        param($sheet)
+        $sheet.UsedRange.Sort($sheet.Range('B1'), 1, [Type]::Missing, [Type]::Missing, 1,
+            [Type]::Missing, 1, 1)
+        $column = $sheet.Range('B1:B9')
+        $sheet.Cells.Item($column.Find('Meera Das').Row, 5).Value2 = 7.5
+        $sheet.Cells.Item($column.Find('Kabir Sen').Row, 3).Value2 = 9811111111
+        $sheet.Cells.Item($column.Find('Omar Khan').Row, 4).FormulaLocal = 'MARCH3'  # typed as a person would
+    }
 }
 finally {
     $excel.Quit()
