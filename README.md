@@ -2,22 +2,52 @@
 
 **Undo the damage Excel did to your CSV, and keep your edits.**
 
+**[Try it in your browser](https://vineet-tripathi21.github.io/Unmangle/)** (nothing to install, and your
+files stay on your computer)
+
 Code Olympics Winter 2026 · Lane: **Precision** · Python 3.11+, no runtime dependencies
 
-You open a CSV in Excel, change two cells and save. Excel also changed the cells you never touched:
+## The problem, in one file
 
-| In your file | After Excel |
-|---|---|
-| `00123` (student ID) | `123` |
-| `4111111111111111` (card number) | `4.11111E+15` |
-| `MARCH1` (a human gene) | `Mar-01` |
-| `नमस्ते` | `??????` |
+Somebody opened a small lab file in Excel, sorted it by patient, edited **three** cells and saved. Excel
+changed **39** more:
 
-The lost digits are not in the saved file any more, so nothing can repair it from that file alone. But
-they are still in your original, or in your git history. Unmangle compares the two files and works out,
-cell by cell, **what Excel did** and **what you did**. It undoes the first and keeps the second.
+![The file after Excel: every sample ID reads 5.0012E+11, genes became dates, zeros are gone](docs/after-excel.png)
 
-## Try it
+You still have the original, so this should be easy. Here is what the obvious repairs do to it:
+
+| Repair | Cells silently wrong | What is wrong |
+|---|---|---|
+| Leave it | **39** | Excel's damage stays |
+| Go back to the original | **3** | every edit is lost |
+| Paste the original columns back | **40** | the rows were sorted, so values land on the wrong patient |
+| **Unmangle** | **0** | 36 cells restored, no edit overwritten, and 4 cells it asks you about |
+
+Three of those four cells are still damaged. Nobody could repair them from these two files, so Unmangle
+says so instead of guessing.
+
+![The file after Unmangle: 36 cells restored, one edit kept, four questions](docs/after-unmangle.png)
+
+These numbers are computed by [web/trap.py](web/trap.py) from a file that a real Excel saved, and checked by
+`test_the_obvious_fixes_fail_and_unmangle_does_not`.
+
+## Why it is harder than it looks
+
+1. **Excel or you?** `1234567890.55` → `1234567891` is Excel. `-5` → `-5.00` is a person. Get it wrong one
+   way and the damage stays. Get it wrong the other way and somebody's work is gone.
+2. **Which row is this?** People sort before they save, and Excel has damaged the IDs you would match on.
+   All eight samples above have the ID `5.0012E+11`.
+3. **When is there no answer?** The two blank controls cannot be told apart any more. A tool that guesses
+   is right half the time and never tells you which half.
+4. **What does Excel do, exactly?** It is not fully documented, so it was measured: 289 values, opened
+   and saved by a real Excel 2021. `+1-999-9999999` really does become `-10000997`.
+
+The common advice is to import the original again, which loses the edits. Other tools
+[prevent](https://github.com/pstew/escape_excel) the damage beforehand or
+[detect](https://pypi.org/project/uncorrupt/) it afterwards. I found none that brings the values back and
+keeps the edits.
+
+## Try it on the command line
 
 ```
 git clone https://github.com/Vineet-Tripathi21/Unmangle
@@ -63,7 +93,7 @@ unmangle check data.csv                   # only look: exit 1 if Excel damaged i
 | `-o FILE`, `--force` | output name; allow replacing an existing file |
 | `--html FILE` | a report you can open offline and forward |
 | `--report json` | the same result for other programs |
-| `--review` | asks about each uncertain cell |
+| `--review` | asks about each uncertain cell; one answer can settle a whole column |
 | `--dry-run` | report only |
 | `--key COLUMN` | the column that identifies a row, if Unmangle picks badly |
 | `--dates dmy\|mdy\|ymd` | date order of the Excel that saved the file (normally worked out from the file) |
@@ -92,6 +122,7 @@ As a [pre-commit](https://pre-commit.com) hook, it stops damaged CSV files befor
 
 | Claim | Test |
 |---|---|
+| The obvious repairs fail on the file above, and Unmangle does not | `test_the_obvious_fixes_fail_and_unmangle_does_not` |
 | Every change real Excel made to 289 tricky values is explained, for both CSV formats and a second save (five exceptions, below) | `test_every_real_change_is_explained` |
 | No value is blamed for the damage of another: about 100,000 pairs | `test_no_value_is_blamed_for_the_damage_of_another` |
 | Zeros, long numbers, dates, formulas, times, money, percentages, encodings: one line each | `test_excel_damage_is_recognised` |
@@ -118,6 +149,8 @@ As a [pre-commit](https://pre-commit.com) hook, it stops damaged CSV files befor
 | A failed write leaves the old file alone | `test_failed_write_leaves_the_old_file_and_no_rubbish` |
 | Cells cannot run script in the report or control your terminal | `test_hostile_text_is_shown_never_interpreted`, `test_escape_sequences_in_cells_do_not_reach_the_terminal` |
 | The pre-commit hook runs a command that exists | `test_the_pre_commit_hook_runs_a_command_that_exists` |
+| The web page runs this same code, and shows cells as text only | `test_the_page_gets_the_repaired_file_and_the_report`, `test_untrusted_cells_cannot_become_markup` |
+| `--review` can settle a column with one answer | `test_one_review_answer_can_settle_a_whole_column` |
 | Formulas are parsed, never executed | `test_refuses_anything_else`, `test_overflow_is_an_error_not_a_hang` |
 
 ### Not handled
@@ -145,6 +178,7 @@ excel.py      could Excel have turned this original into this saved value?
               (numeric.py, dates.py, encoding.py and arithmetic.py know the details)
 repair.py     one decision per changed cell
 report.py, html_report.py, cli.py, gitsource.py
+web/          the page: the same Python, run in the browser by Pyodide
 ```
 
 The main decisions:
@@ -170,10 +204,7 @@ dates ([Ziemann et al., 2016](https://genomebiology.biomedcentral.com/articles/1
 In 2020 the naming committee [renamed the genes](https://blog.genenames.org/newsletters/2020/08/28/Summer_newsletter/).
 Most people cannot rename their phone numbers.
 
-Other tools stop the damage beforehand ([Escape Excel](https://github.com/pstew/escape_excel)) or detect
-it afterwards ([UnCorrupt](https://pypi.org/project/uncorrupt/), which also repairs gene names without
-the original). Unmangle is for the moment after that: you still have the original, and you do not want to
-redo your edits.
+With `--from-git` you do not even need to keep a copy of the original: the last commit has it.
 
 ## How AI tools were used
 
