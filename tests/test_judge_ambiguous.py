@@ -64,3 +64,48 @@ def test_the_same_file_twice(run):
     status, out, _ = run({"a.csv": "id,n\n007,Mar-01\n"}, "a.csv", "a.csv")
     assert status == 0
     assert "Nothing to fix" in out
+
+
+def test_damage_by_an_excel_in_another_language_is_questioned():
+    """Constructed from how German Excel is known to behave, not recorded from one."""
+    original = "id;a;b;c\nx;1.5;1,50;1234567890123\ny;2.50;3;4\n"
+    result = fix(original, "id;a;b;c\nx;01. Mai;1,5;1,23457E+12\ny;Feb 50;3;4\n")
+    assert set(states(result).values()) == {State.CHECK}
+    assert len(result.decisions) == 4
+
+
+def test_words_next_to_numbers_are_not_mistaken_for_foreign_dates():
+    result = fix("id,a\nx,1.5\ny,3-4\n", "id,a\nx,7 Mai\ny,about 12\n")
+    assert set(states(result).values()) == {State.EDIT}
+
+
+def test_swapped_arguments_are_noticed():
+    original, edited = "id,g\n007,MARCH1\n008,x\n", "id,g\n7,Mar-01\n8,x\n"
+    assert "right order" in fix(edited, original).warnings[0]
+    assert not fix(original, edited).warnings
+
+
+def test_sorted_file_without_column_names():
+    result = fix("007,x\n003,y\n005,z\n", "3,y\n5,z\n7,x\n")
+    assert result.rows == [["003", "y"], ["005", "z"], ["007", "x"]]
+    assert "paired by position" in result.notes[0]
+    assert {d.column_name for d in result.decisions} == {"column 1"}
+
+
+def test_unsorted_file_without_column_names():
+    assert fix("007,x\n003,y\n", "7,x\n3,y\n").data == b"007,x\n003,y\n"
+
+
+def test_title_row_inserted_above_the_header():
+    result = fix("id,n\n007,x\n008,y\n", "My list,\nid,n\n7,x\n8,y\n")
+    assert result.rows == [["My list", ""], ["id", "n"], ["007", "x"], ["008", "y"]]
+    assert result.rows_added == [1]
+
+
+def test_header_deleted():
+    assert fix("id,n\n007,x\n008,y\n", "7,x\n8,y\n").rows == [["007", "x"], ["008", "y"]]
+
+
+def test_key_needs_column_names(rejects):
+    files = {"a.csv": "007,x\n003,y\n", "b.csv": "3,y\n7,x\n"}
+    rejects(files, "a.csv", "b.csv", "--key", "x", because="no column names")

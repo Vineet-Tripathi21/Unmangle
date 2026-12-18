@@ -83,6 +83,34 @@ def explain(original: str, saved: str, order: str = "dmy") -> Explanation | None
     return None
 
 
+_FOREIGN_DATE = re.compile(
+    r"[0-9]{1,2}[-./ ]+[^\W\d_]{2,}\.?([-./ ]+[0-9]{2,4})?|[^\W\d_]{2,}\.?[-./ ]+[0-9]{2}"
+)
+_DATE_PIECES = re.compile(r"[0-9]{1,4}([-/. ][0-9]{1,4}){1,2}|[^\W\d_]{3,}[- ]?[0-9]{1,4}")
+_SWAP_SEPARATORS = str.maketrans(",.", ".,")
+
+
+def hints_at_other_region(original: str, saved: str) -> bool:
+    """Could an Excel with decimal commas or foreign month names have done this?
+
+    A German Excel reads 1.5 as the first of May and saves "01. Mai". There was no such Excel to
+    verify this on, so it is a reason to ask and never a reason to restore.
+    """
+    if max(len(original), len(saved)) > MAX_CONVERTIBLE:
+        return False
+    if "," in original + saved:
+        swapped = original.translate(_SWAP_SEPARATORS), saved.translate(_SWAP_SEPARATORS)
+        explanation = explain(*swapped)
+        if explanation and explanation.certain:
+            return True
+    if not (_FOREIGN_DATE.fullmatch(saved) and _DATE_PIECES.fullmatch(original)):
+        return False
+    given, shown = (
+        {int(n) % 100 for n in re.findall("[0-9]+", text)} for text in (original, saved)
+    )
+    return shown <= given
+
+
 @lru_cache(maxsize=1 << 18)
 def match_key(text: str) -> Hashable:
     """A coarse form of a cell that survives Excel: used to pair rows, never to decide a repair.

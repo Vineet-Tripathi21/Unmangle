@@ -168,8 +168,8 @@ _WITHOUT_HOUR = re.compile(r"([0-9]{2}):([0-9]{2}\.[0-9])")
 
 def read_time(text: str) -> Reading | None:
     if short := _WITHOUT_HOUR.fullmatch(text):
-        key = ("time", None, int(short[1]), int(Decimal(short[2])))
-        return Reading("time", key, lambda saved: False)
+        parts = (None, int(short[1]), int(Decimal(short[2])))
+        return Reading("time", ("time", *parts), lambda saved: False)
     value = _clock(text.strip(" "))
     if not value:
         return None
@@ -182,7 +182,7 @@ def read_time(text: str) -> Reading | None:
         return saved == saved.strip() and _clock(saved) == value
 
     # The hour may be gone after a save, so the key cannot use it when there are fractions.
-    key = (None, *value[1:3]) if value[3] else value
+    key: tuple[object, ...] = (None, *value[1:3]) if value[3] else value
     return Reading("time", ("time", *key), shown_by)
 
 

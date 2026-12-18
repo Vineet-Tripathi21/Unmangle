@@ -15,6 +15,7 @@ from unmangle.repair import Decision, Repair, State, repair
 from unmangle.report import as_json, as_text, printable
 
 OK, NEEDS_REVIEW, FAILED = 0, 1, 2
+_MANY_ROWS = 50_000  # below this the answer is there before a message would be read
 
 _EPILOG = """\
 examples:
@@ -102,6 +103,8 @@ def _fix(options: argparse.Namespace) -> int:
     if options.review and not sys.stdin.isatty():
         raise UnmangleError("--review asks questions, so it needs a terminal.")
 
+    if sys.stderr.isatty() and len(edited.rows) > _MANY_ROWS:
+        print(f"Comparing {len(edited.rows):,} rows ...", file=sys.stderr)
     choose = _ask if options.review else None
     result = repair(original, edited, key=options.key, dates=options.dates, choose=choose)
 

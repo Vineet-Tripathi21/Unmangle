@@ -5,7 +5,7 @@ match on. So cells are compared by `match_key`, which looks the same before and 
 """
 
 from collections import Counter, defaultdict
-from collections.abc import Hashable, Iterable, Sequence
+from collections.abc import Callable, Hashable, Iterable, Sequence
 from dataclasses import dataclass, field
 from itertools import groupby, pairwise
 
@@ -30,9 +30,9 @@ class Columns:
 
 @dataclass
 class Rows:
-    """Positions in Table.rows, where the header is 0 and the first data row is 1."""
+    """Positions are those in Table.rows, where the header, if there is one, is 0."""
 
-    # For each edited row (header excluded): no original row if it is new, one if it is certain,
+    # For each edited row below the header: no original row if it is new, one if it is certain,
     # several if they cannot be told apart. Rows in one such group share one tuple object.
     candidates: list[tuple[int, ...]]
     deleted: list[int]
@@ -40,11 +40,23 @@ class Rows:
     order_assumed: bool  # rows that look alike were paired by position, with nothing to confirm it
 
 
+def has_header(original: Sequence[list[str]], edited: Sequence[list[str]]) -> bool:
+    """False if a first row turns up among the other file's data: then it was data as well.
+
+    That happens when a file without column names is sorted in Excel.
+    """
+    first, other = _row_key(original[0]), _row_key(edited[0])
+    if len(first) != len(other) or first == other:
+        return True
+    return first not in map(_row_key, edited) and other not in map(_row_key, original)
+
+
 def pair_columns(original: list[str], edited: list[str]) -> Columns:
     pairs: list[int | None] = [None] * len(edited)
     warnings = []
     free = dict.fromkeys(range(len(original)))
-    for same in (str, match_key):  # a header can be damaged too
+    compare_by: tuple[Callable[[str], Hashable], ...] = (str, match_key)  # headers get damaged too
+    for same in compare_by:
         wanted: dict[Hashable, list[int]] = defaultdict(list)
         offered: dict[Hashable, list[int]] = defaultdict(list)
         for column in free:
@@ -52,8 +64,8 @@ def pair_columns(original: list[str], edited: list[str]) -> Columns:
         for column, name in enumerate(edited):
             if pairs[column] is None:
                 wanted[same(name)].append(column)
-        for name, columns in wanted.items():
-            matches = offered.get(name, [])
+        for shared, columns in wanted.items():
+            matches = offered.get(shared, [])
             if len(matches) == len(columns):
                 for column, match in zip(columns, matches, strict=True):
                     pairs[column] = match
@@ -78,8 +90,13 @@ def pair_rows(
     edited: Sequence[list[str]],
     columns: Sequence[tuple[int, int]],
     key: int | None = None,
+    skip: int = 0,
 ) -> Rows:
-    """`columns` holds (original, edited) pairs; `key` is an index into it chosen by the user."""
+    """`columns` holds (original, edited) pairs; `key` is an index into it chosen by the user.
+
+    The first `skip` rows are headers and are left out.
+    """
+    original, edited = original[skip:], edited[skip:]
     original_keys = [_row_key(row, [a for a, _ in columns]) for row in original]
     edited_keys = [_row_key(row, [b for _, b in columns]) for row in edited]
     matcher = _Matcher(original, original_keys, edited_keys)
@@ -95,10 +112,12 @@ def pair_rows(
             " are versions of the same table, and that the original comes first."
         )
     matcher.match_by_position()
-    return matcher.result()
+    return matcher.result(skip)
 
 
-def _row_key(row: list[str], columns: Iterable[int]) -> Key:
+def _row_key(row: list[str], columns: Iterable[int] | None = None) -> Key:
+    if columns is None:
+        return tuple(map(match_key, row))
     width = len(row)
     return tuple(match_key(row[c]) if c < width else _BLANK for c in columns)
 
@@ -228,11 +247,11 @@ class _Matcher:
                     if place in self.free_original:
                         self._assign(row, (place,))
 
-    def result(self) -> Rows:
-        below_header: dict[int, tuple[int, ...]] = {}
+    def result(self, skip: int) -> Rows:
+        shifted: dict[int, tuple[int, ...]] = {}
         for group in self.candidates:
-            if id(group) not in below_header:
-                below_header[id(group)] = tuple(row + 1 for row in group)
-        candidates = [below_header[id(group)] for group in self.candidates]
-        deleted = [row + 1 for row in self.free_original]
+            if id(group) not in shifted:
+                shifted[id(group)] = tuple(row + skip for row in group)
+        candidates = [shifted[id(group)] for group in self.candidates]
+        deleted = [row + skip for row in self.free_original]
         return Rows(candidates, deleted, not self._in_order(), self.order_assumed)

@@ -10,11 +10,11 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
-from unmangle.align import Columns, Rows, pair_columns, pair_rows
+from unmangle.align import Columns, Rows, has_header, pair_columns, pair_rows
 from unmangle.csvfile import Format, Table, render
 from unmangle.dates import looks_like_date
 from unmangle.errors import UnmangleError
-from unmangle.excel import DATE_ORDERS, Explanation, explain
+from unmangle.excel import DATE_ORDERS, Explanation, explain, hints_at_other_region
 
 EXCEL_MAX_ROWS = 1_048_576
 _ORDER_NAMES = {"dmy": "day-month", "mdy": "month-day", "ymd": "year-month-day"}
@@ -76,7 +76,13 @@ def repair(
     dates: str = "auto",
     choose: Choose | None = None,
 ) -> Repair:
-    columns = pair_columns(original.header, edited.header)
+    header = has_header(original.rows, edited.rows)
+    if header:
+        columns = pair_columns(original.header, edited.header)
+    elif key is not None:
+        raise UnmangleError("--key: these files have no column names.")
+    else:
+        columns = Columns(list(range(len(edited.header))), [])
     pairs = [(a, b) for b, a in enumerate(columns.pairs) if a is not None]
     if not pairs:
         raise UnmangleError(
@@ -84,9 +90,11 @@ def repair(
             " table, and that the original comes first."
         )
     key_index = None if key is None else _find_key(key, original.header, pairs)
-    rows = pair_rows(original.rows[1:], edited.rows[1:], pairs, key_index)
-    order = _DateOrder.choose(dates, _changed_dates(original, edited, rows, pairs))
-    return _Merge(original, edited, columns, rows, order, choose).run()
+    skip = 1 if header else 0
+    rows = pair_rows(original.rows, edited.rows, pairs, key_index, skip)
+    changes = _changed_dates(original.rows, edited.rows[skip:], rows, pairs)
+    order = _DateOrder.choose(dates, changes)
+    return _Merge(original, edited, columns, rows, order, choose, skip).run()
 
 
 def _find_key(name: str, header: list[str], pairs: list[tuple[int, int]]) -> int:
@@ -101,11 +109,14 @@ def _cell(row: list[str], column: int) -> str:
 
 
 def _changed_dates(
-    original: Table, edited: Table, rows: Rows, pairs: list[tuple[int, int]]
+    original: list[list[str]],
+    edited: list[list[str]],
+    rows: Rows,
+    pairs: list[tuple[int, int]],
 ) -> Iterator[tuple[str, str]]:
-    for saved_row, candidates in zip(edited.rows[1:], rows.candidates, strict=True):
+    for saved_row, candidates in zip(edited, rows.candidates, strict=True):
         if len(candidates) == 1:
-            original_row = original.rows[candidates[0]]
+            original_row = original[candidates[0]]
             for a, b in pairs:
                 before, after = _cell(original_row, a), _cell(saved_row, b)
                 if before != after and looks_like_date(before):
@@ -150,6 +161,7 @@ class _Merge:
         rows: Rows,
         order: _DateOrder,
         choose: Choose | None,
+        skip: int,
     ):
         self.original = original
         self.edited = edited
@@ -157,6 +169,7 @@ class _Merge:
         self.rows = rows
         self.order = order
         self.choose = choose
+        self.skip = skip  # header rows: 1 or 0
         self.decisions: list[Decision] = []
         self.profiles: dict[int, _Profile] = {}
         self.distinct: dict[tuple[int, int], tuple[set[str], str]] = {}
@@ -164,7 +177,8 @@ class _Merge:
     def run(self) -> Repair:
         result, raw = [], []
         same_columns = self.columns.pairs == list(range(len(self.original.header)))
-        for number, candidates in enumerate([(0,), *self.rows.candidates], start=1):
+        header = [(0,)] * self.skip
+        for number, candidates in enumerate([*header, *self.rows.candidates], start=1):
             row = self._merge_row(number, self.edited.rows[number - 1], candidates)
             known = None
             if len(candidates) == 1:
@@ -206,7 +220,7 @@ class _Merge:
             state: State, rule: str, reason: str, original: str | None = None
         ) -> Decision:
             result = original if state is State.RESTORED and original is not None else saved
-            name = _cell(self.edited.header, column)
+            name = _cell(self.edited.header, column) if self.skip else f"column {column + 1}"
             return Decision(number, column, name, original, saved, result, state, rule, reason)
 
         if source is None:
@@ -235,7 +249,10 @@ class _Merge:
         if explanation:
             reason = "This was a formula. Excel saved a result that Unmangle cannot verify."
             return decision(State.CHECK, explanation.rule, reason, original)
-        if number > 1 and (finding := self._profile(source).inspect(saved)):
+        if hints_at_other_region(original, saved):
+            reason = "Excel set to another language may have done this. Did you type it?"
+            return decision(State.CHECK, "other-region", reason, original)
+        if number > self.skip and (finding := self._profile(source).inspect(saved)):
             return decision(*finding, original)
         reason = "No known Excel conversion gives this value, so it is yours."
         return decision(State.EDIT, "edit", reason, original)
@@ -254,7 +271,7 @@ class _Merge:
 
     def _profile(self, source: int) -> "_Profile":
         if source not in self.profiles:
-            values = [_cell(row, source) for row in self.original.rows[1:]]
+            values = [_cell(row, source) for row in self.original.rows[self.skip :]]
             self.profiles[source] = _Profile([v for v in values if v])
         return self.profiles[source]
 
@@ -271,6 +288,13 @@ class _Merge:
             warnings.append(
                 f"Excel can only load {EXCEL_MAX_ROWS:,} rows, so the last {missing:,} rows of the"
                 " original are missing from the edited file. Unmangle does not add them back."
+            )
+        if not self.skip:
+            notes.append("The first row looks like data, so columns were paired by position.")
+        if self._looks_swapped():
+            warnings.append(
+                "Every difference looks like damage in the original instead of the edited file."
+                " Are the two files in the right order? It is ORIGINAL, then EDITED."
             )
         layout = original.format
         try:
@@ -289,7 +313,7 @@ class _Merge:
             format=layout,
             decisions=self.decisions,
             rows_paired=sum(bool(c) for c in candidates),
-            rows_added=[n for n, c in enumerate(candidates, start=2) if not c],
+            rows_added=[n for n, c in enumerate(candidates, start=self.skip + 1) if not c],
             rows_deleted=[row + 1 for row in self.rows.deleted],
             columns_added=[edited.header[b] for b, a in enumerate(columns.pairs) if a is None],
             columns_deleted=[original.header[a] for a in columns.deleted],
@@ -297,6 +321,14 @@ class _Merge:
             date_order=_ORDER_NAMES[self.order.order],
             warnings=warnings,
             notes=notes,
+        )
+
+
+    def _looks_swapped(self) -> bool:
+        pairs = [(d.original, d.saved) for d in self.decisions if d.original is not None]
+        return bool(pairs) and all(
+            explain(saved, original, self.order.order) and not explain(original, saved)
+            for original, saved in pairs
         )
 
 
