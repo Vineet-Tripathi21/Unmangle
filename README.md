@@ -39,8 +39,8 @@ These numbers are computed by [web/trap.py](web/trap.py) from a file that a real
    All eight samples above have the ID `5.0012E+11`.
 3. **When is there no answer?** The two blank controls cannot be told apart any more. A tool that guesses
    is right half the time and never tells you which half.
-4. **What does Excel do, exactly?** It is not fully documented, so it was measured: 289 values, opened
-   and saved by a real Excel 2021. `+1-999-9999999` really does become `-10000997`.
+4. **What does Excel do, exactly?** It is not fully documented, so it was measured: 289 chosen
+   and 6,000 random values, opened and saved by a real Excel 2021. `+1-999-9999999` really does become `-10000997`.
 
 The common advice is to import the original again, which loses the edits. Other tools
 [prevent](https://github.com/pstew/escape_excel) the damage beforehand or
@@ -104,7 +104,7 @@ As a [pre-commit](https://pre-commit.com) hook, it stops damaged CSV files befor
 
 ```yaml
 - repo: https://github.com/Vineet-Tripathi21/Unmangle
-  rev: v0.1.1
+  rev: v0.1.2
   hooks: [{ id: unmangle-check }]
 ```
 
@@ -124,6 +124,7 @@ As a [pre-commit](https://pre-commit.com) hook, it stops damaged CSV files befor
 |---|---|
 | The obvious repairs fail on the file above, and Unmangle does not | `test_the_obvious_fixes_fail_and_unmangle_does_not` |
 | Every change real Excel made to 289 tricky values is explained, for both CSV formats and a second save (five exceptions, below) | `test_every_real_change_is_explained` |
+| 6,000 random values saved by real Excel, of which it changed more than 3,800, come back byte for byte | `test_6000_random_values_come_back_byte_for_byte` |
 | No value is blamed for the damage of another: about 100,000 pairs | `test_no_value_is_blamed_for_the_damage_of_another` |
 | Zeros, long numbers, dates, formulas, times, money, percentages, encodings: one line each | `test_excel_damage_is_recognised` |
 | Near misses, such as `00123` → `124`, are edits | `test_human_edits_are_not_blamed_on_excel` |
@@ -137,10 +138,12 @@ As a [pre-commit](https://pre-commit.com) hook, it stops damaged CSV files befor
 | **Malformed:** any random bytes | `test_random_bytes_are_refused_politely_or_handled` |
 | **Malformed:** two unrelated files | `test_two_unrelated_files` |
 | **Malformed:** rows of different lengths, mixed line endings | `test_rows_of_different_lengths`, `test_mixed_line_endings` |
+| **Huge:** numbers of up to 400 digits, in every form | `test_numbers_of_any_length_do_not_crash` |
 | **Huge:** 100,000 rows, 10,000 columns, 10 MB cells | `test_100_000_rows_sorted_and_damaged`, `test_10_000_columns`, `test_10_megabyte_cells` |
 | **Ambiguous:** IDs that Excel made identical are not guessed | `test_ids_that_excel_made_identical_are_not_guessed_after_sorting`, `test_position_is_not_trusted_when_nothing_confirms_it` |
 | **Ambiguous:** `1-2` is 1 February or 2 January; the file decides, or you do | `test_region_is_inferred_from_the_dates_themselves`, `test_day_month_and_month_day_in_one_file` |
 | **Ambiguous:** damage that looks like an Excel in another language is a question | `test_damage_by_an_excel_in_another_language_is_questioned` |
+| **Ambiguous:** a date you typed, which Excel then rewrote in its own style, is a question | `test_a_newly_typed_date_that_excel_rewrote_is_questioned` |
 | **Ambiguous:** files given in the wrong order | `test_swapped_arguments_are_noticed` |
 | **Ambiguous:** no column names, or a title above them | `test_sorted_file_without_column_names`, `test_title_row_inserted_above_the_header` |
 | **Ambiguous:** repeated column names, identical rows | `test_repeated_column_name_with_one_deleted_is_reported`, `test_identical_rows` |
@@ -159,6 +162,8 @@ As a [pre-commit](https://pre-commit.com) hook, it stops damaged CSV files befor
   them (`test_added_rows_are_kept_and_their_damage_is_flagged`).
 - **An edit identical to Excel's damage.** If you really meant to change `00123` into `123`, it is
   restored. Every restored cell is in the report, so you can see it.
+- **The number of decimals you typed.** If you change `2.50` to `3.50`, Excel saves `3.5`. The value is
+  yours and correct, so it is kept as it is.
 - **Function results.** `=SUM(A1:A9)` → `45` cannot be verified without Excel, so it becomes a question
   (`test_formula_result_that_cannot_be_verified`).
 - **Five oddities found in testing:** `12:60`, `1:2:60`, `2024-02-01 24:00`, `0 1/2` and `1E-308`. Their

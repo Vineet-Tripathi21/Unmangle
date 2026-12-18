@@ -20,6 +20,8 @@ def facts() -> list[tuple[str, str]]:
     return [
         (str(len(values)), "tricky values were opened and saved by a real Excel 2021. The tests run"
          " against the files it wrote, so no expected result comes from Unmangle itself."),
+        ("6,000", "random values went through Excel too. It changed more than 3,800 of them, and"
+         " the original file comes back byte for byte."),
         ("100,000+", "pairs of values are cross-checked: no value may be blamed for the damage of"
          " another."),
         ("0", "values are invented. Every cell of the result is the saved or the original value,"
