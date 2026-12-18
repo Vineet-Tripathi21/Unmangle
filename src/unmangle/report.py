@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import asdict
+from typing import Any
 
 from unmangle import __version__
 from unmangle.repair import Decision, Repair, State
@@ -89,27 +90,27 @@ def _line(decision: Decision) -> str:
 
 
 def as_json(repair: Repair) -> str:
-    return json.dumps(
-        {
-            "version": __version__,
-            "verdict": verdict(repair),
-            "needs_review": repair.needs_review,
-            "counts": {state.value: repair.count(state) for state in State},
-            "rows": {
-                "paired": repair.rows_paired,
-                "added": repair.rows_added,
-                "deleted": repair.rows_deleted,
-                "reordered": repair.reordered,
-            },
-            "columns": {"added": repair.columns_added, "deleted": repair.columns_deleted},
-            "date_order": repair.date_order,
-            "warnings": repair.warnings,
-            "notes": repair.notes,
-            "decisions": [asdict(decision) for decision in repair.decisions],
+    return json.dumps(as_dict(repair), ensure_ascii=False, indent=2)
+
+
+def as_dict(repair: Repair) -> dict[str, Any]:
+    return {
+        "version": __version__,
+        "verdict": verdict(repair),
+        "needs_review": repair.needs_review,
+        "counts": {state.value: repair.count(state) for state in State},
+        "rows": {
+            "paired": repair.rows_paired,
+            "added": repair.rows_added,
+            "deleted": repair.rows_deleted,
+            "reordered": repair.reordered,
         },
-        ensure_ascii=False,
-        indent=2,
-    )
+        "columns": {"added": repair.columns_added, "deleted": repair.columns_deleted},
+        "date_order": repair.date_order,
+        "warnings": repair.warnings,
+        "notes": repair.notes,
+        "decisions": [asdict(decision) for decision in repair.decisions],
+    }
 
 
 def printable(text: str, width: int = _WIDTH) -> str:

@@ -135,6 +135,18 @@ def test_no_color_is_respected(monkeypatch):
     assert not _use_colour("auto")
 
 
+def test_one_review_answer_can_settle_a_whole_column(run, tmp_path, monkeypatch):
+    terminal = io.StringIO("O\ns\n")
+    terminal.isatty = lambda: True
+    monkeypatch.setattr("sys.stdin", terminal)
+    original = "id,n,m\n1,=A1,x\n2,=A2,x\n3,=A3,=B1\n"
+    edited = "id,n,m\n1,5,x\n2,6,x\n3,7,8\n"
+    status, _, err = run({"a.csv": original, "b.csv": edited}, "a.csv", "b.csv", "--review")
+    assert status == 0
+    assert err.count("[o]riginal") == 2  # one question per column, not one per cell
+    assert (tmp_path / "b.fixed.csv").read_text() == "id,n,m\n1,=A1,x\n2,=A2,x\n3,=A3,8\n"
+
+
 def test_review_shows_both_values(run, monkeypatch):
     terminal = io.StringIO("o\n")
     terminal.isatty = lambda: True

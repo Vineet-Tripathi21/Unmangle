@@ -108,7 +108,7 @@ def _fix(options: argparse.Namespace) -> int:
 
     if sys.stderr.isatty() and len(edited.rows) > _MANY_ROWS:
         print(f"Comparing {len(edited.rows):,} rows ...", file=sys.stderr)
-    choose = _ask if options.review else None
+    choose = _Interview() if options.review else None
     result = repair(original, edited, key=options.key, dates=options.dates, choose=choose)
 
     # The page is built before anything is written, so a failure leaves no partial result.
@@ -154,16 +154,30 @@ def _refuse_to_overwrite(targets: list[Path], sources: list[Path], force: bool) 
         raise UnmangleError("the CSV and the HTML report need different file names")
 
 
-def _ask(decision: Decision) -> bool | None:
-    place = f"row {decision.row}, {printable(decision.column_name)}"
-    original, saved = printable(decision.original or ""), printable(decision.saved)
-    print(f"\n{place}: {decision.reason}", file=sys.stderr)
-    while True:
-        print(f"  [o]riginal {original!r}, [s]aved {saved!r}, or Enter to skip: ",
-              end="", file=sys.stderr, flush=True)  # fmt: skip
-        answer = sys.stdin.readline().strip().lower()
-        if answer in ("", "o", "s"):
-            return {"": None, "o": True, "s": False}[answer]
+class _Interview:
+    """Asks about uncertain cells. An answer in capitals settles the rest of that column."""
+
+    def __init__(self) -> None:
+        self.settled: dict[int, bool] = {}
+
+    def __call__(self, decision: Decision) -> bool | None:
+        if decision.column in self.settled:
+            return self.settled[decision.column]
+        place = f"row {decision.row}, {printable(decision.column_name)}"
+        original, saved = printable(decision.original or ""), printable(decision.saved)
+        print(f"\n{place}: {decision.reason}", file=sys.stderr)
+        while True:
+            print(f"  [o]riginal {original!r}, [s]aved {saved!r}, or Enter to skip."
+                  " [O] or [S] answers for the whole column: ",
+                  end="", file=sys.stderr, flush=True)  # fmt: skip
+            answer = sys.stdin.readline().strip()
+            if not answer:
+                return None
+            if answer in ("o", "O", "s", "S"):
+                use_original = answer in ("o", "O")
+                if answer.isupper():
+                    self.settled[decision.column] = use_original
+                return use_original
 
 
 def _use_colour(choice: str) -> bool:
