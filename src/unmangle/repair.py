@@ -327,11 +327,10 @@ class _Merge:
 
 
     def _looks_swapped(self) -> bool:
+        if any(d.state is State.RESTORED for d in self.decisions):
+            return False
         pairs = [(d.original, d.saved) for d in self.decisions if d.original is not None]
-        return bool(pairs) and all(
-            explain(saved, original, self.order.order) and not explain(original, saved)
-            for original, saved in pairs
-        )
+        return bool(pairs) and all(explain(b, a, self.order.order) for a, b in pairs)
 
 
 def _match_length(row: list[str], source: list[str]) -> list[str]:

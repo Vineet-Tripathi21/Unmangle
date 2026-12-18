@@ -74,7 +74,7 @@ As a [pre-commit](https://pre-commit.com) hook, it stops damaged CSV files befor
 
 ```yaml
 - repo: https://github.com/Vineet-Tripathi21/Unmangle
-  rev: v0.1.0
+  rev: v0.1.1
   hooks: [{ id: unmangle-check }]
 ```
 

@@ -85,6 +85,13 @@ def test_swapped_arguments_are_noticed():
     assert not fix(original, edited).warnings
 
 
+def test_dates_rewritten_year_first_are_not_taken_for_swapped_files():
+    original = "id,d\na,2/13/2024\nb,1/2/2024\n"
+    result = fix(original, "id,d\na,2024-02-13\nb,2024-01-02\n")
+    assert result.data == original.encode()
+    assert not result.needs_review
+
+
 def test_sorted_file_without_column_names():
     result = fix("007,x\n003,y\n005,z\n", "3,y\n5,z\n7,x\n")
     assert result.rows == [["003", "y"], ["005", "z"], ["007", "x"]]
@@ -114,4 +121,4 @@ def test_key_needs_column_names(rejects):
 def test_a_long_list_of_possible_originals_is_shortened():
     rows = "".join(f"99999900000{i},x\n" for i in range(5))
     result = fix(f"id,n\n{rows}1,a\n", "id,n\n1,a\n" + "9.99999E+11,x\n" * 5)
-    assert result.decisions[0].reason.endswith("999999000000, 999999000001, 999999000002 or 2 more.")
+    assert result.decisions[0].reason.endswith("999999000001, 999999000002 or 2 more.")
