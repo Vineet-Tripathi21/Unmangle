@@ -7,7 +7,7 @@ from html import escape
 
 from unmangle import __version__
 from unmangle.repair import Decision, Repair, State
-from unmangle.report import LABELS, structure, verdict
+from unmangle.report import LABELS, by_importance, structure, verdict
 
 MAX_ROWS = 5000  # browsers struggle with much longer tables
 
@@ -42,6 +42,7 @@ td.value { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; whit
   overflow-wrap: anywhere; min-width: 8rem; }
 mark { background: color-mix(in srgb, var(--state) 25%, transparent); color: inherit;
   border-radius: 2px; }
+td:last-child { min-width: 18rem; }
 .empty { color: var(--muted); font-style: italic; }
 .warning { border: 1px solid var(--check); border-radius: 6px; padding: .6rem .9rem; }
 """
@@ -82,7 +83,7 @@ Every cell of the result is either the saved or the original value. Dates were r
 
 
 def _changes(repair: Repair) -> str:
-    shown = repair.decisions[:MAX_ROWS]
+    shown = by_importance(repair)[:MAX_ROWS]
     filters = "".join(_filter(state, repair.count(state)) for state in State)
     cut = ""
     if len(repair.decisions) > len(shown):

@@ -13,8 +13,14 @@ LABELS = {  # icon and word, so that meaning never depends on colour alone
     State.LOST: ("!", "Lost by Excel"),
 }
 _ANSI = {State.RESTORED: "34", State.EDIT: "32", State.CHECK: "33", State.LOST: "31"}
+# What needs a person comes first; restored cells are the bulk and come last.
+_IMPORTANCE = (State.LOST, State.CHECK, State.EDIT, State.RESTORED)
 _SHOWN = 20
 _WIDTH = 24
+
+
+def by_importance(repair: Repair) -> list[Decision]:
+    return sorted(repair.decisions, key=lambda d: (_IMPORTANCE.index(d.state), d.row, d.column))
 
 
 def verdict(repair: Repair) -> str:
@@ -57,11 +63,9 @@ def as_text(repair: Repair, *, colour: bool = False, verbose: bool = False) -> s
     lines = [verdict(repair)]
     lines += [paint(f"? {printable(w, 400)}", State.CHECK) for w in repair.warnings]
     lines += [f"  {line}" for line in structure(repair)]
-    # What needs a person comes first; restored cells are the bulk and come last.
-    first = [State.LOST, State.CHECK, State.EDIT, State.RESTORED]
-    ordered = sorted(repair.decisions, key=lambda d: (first.index(d.state), d.row, d.column))
+    ordered = by_importance(repair)
     shown = ordered if verbose else ordered[:_SHOWN]
-    for state in first:
+    for state in _IMPORTANCE:
         group = [d for d in shown if d.state is state]
         if group:
             icon, label = LABELS[state]

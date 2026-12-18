@@ -55,7 +55,7 @@ def test_every_decision_has_a_row_with_icon_and_word():
     original = "id,n,f\n007,a,=X()\n008,b,q\n"
     result = fix(original, "id,n,f\n7,z,3\n8,b,q\n1E+11,new,w\n")
     page = Page(as_html(result, "a", "b"))
-    assert sorted(page.rows) == ["check", "edit", "lost", "restored", "restored"]
+    assert page.rows == ["lost", "check", "edit", "restored", "restored"]  # urgent first
     for words in ("↺ Restored", "✎ Your edit", "? Check", "! Lost by Excel"):
         assert words in page.text
     for state in State:
