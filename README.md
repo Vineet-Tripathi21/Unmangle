@@ -74,7 +74,7 @@ As a [pre-commit](https://pre-commit.com) hook, it stops damaged CSV files befor
 
 ```yaml
 - repo: https://github.com/Vineet-Tripathi21/Unmangle
-  rev: main
+  rev: v0.1.0
   hooks: [{ id: unmangle-check }]
 ```
 
@@ -92,7 +92,8 @@ As a [pre-commit](https://pre-commit.com) hook, it stops damaged CSV files befor
 
 | Claim | Test |
 |---|---|
-| Every change real Excel made to 228 tricky values is explained, for both CSV formats and a second save (two exceptions, below) | `test_every_real_change_is_explained` |
+| Every change real Excel made to 289 tricky values is explained, for both CSV formats and a second save (five exceptions, below) | `test_every_real_change_is_explained` |
+| No value is blamed for the damage of another: about 100,000 pairs | `test_no_value_is_blamed_for_the_damage_of_another` |
 | Zeros, long numbers, dates, formulas, times, money, percentages, encodings: one line each | `test_excel_damage_is_recognised` |
 | Near misses, such as `00123` → `124`, are edits | `test_human_edits_are_not_blamed_on_excel` |
 | Sorted, edited, deleted and added rows in a file saved by real Excel | `test_sorting_editing_deleting_and_adding_in_real_excel` |
@@ -108,11 +109,15 @@ As a [pre-commit](https://pre-commit.com) hook, it stops damaged CSV files befor
 | **Huge:** 100,000 rows, 10,000 columns, 10 MB cells | `test_100_000_rows_sorted_and_damaged`, `test_10_000_columns`, `test_10_megabyte_cells` |
 | **Ambiguous:** IDs that Excel made identical are not guessed | `test_ids_that_excel_made_identical_are_not_guessed_after_sorting`, `test_position_is_not_trusted_when_nothing_confirms_it` |
 | **Ambiguous:** `1-2` is 1 February or 2 January; the file decides, or you do | `test_region_is_inferred_from_the_dates_themselves`, `test_day_month_and_month_day_in_one_file` |
+| **Ambiguous:** damage that looks like an Excel in another language is a question | `test_damage_by_an_excel_in_another_language_is_questioned` |
+| **Ambiguous:** files given in the wrong order | `test_swapped_arguments_are_noticed` |
+| **Ambiguous:** no column names, or a title above them | `test_sorted_file_without_column_names`, `test_title_row_inserted_above_the_header` |
 | **Ambiguous:** repeated column names, identical rows | `test_repeated_column_name_with_one_deleted_is_reported`, `test_identical_rows` |
 | Encoding, delimiter, quotes and line endings of the original are kept | `test_format_of_the_original_is_kept`, `test_quoting_and_last_line_are_kept` |
 | Inputs are never overwritten, not even through a link | `test_never_overwrites_an_input_even_with_force`, `test_never_overwrites_an_input_through_a_link` |
 | A failed write leaves the old file alone | `test_failed_write_leaves_the_old_file_and_no_rubbish` |
 | Cells cannot run script in the report or control your terminal | `test_hostile_text_is_shown_never_interpreted`, `test_escape_sequences_in_cells_do_not_reach_the_terminal` |
+| The pre-commit hook runs a command that exists | `test_the_pre_commit_hook_runs_a_command_that_exists` |
 | Formulas are parsed, never executed | `test_refuses_anything_else`, `test_overflow_is_an_error_not_a_hang` |
 
 ### Not handled
@@ -123,10 +128,12 @@ As a [pre-commit](https://pre-commit.com) hook, it stops damaged CSV files befor
   restored. Every restored cell is in the report, so you can see it.
 - **Function results.** `=SUM(A1:A9)` → `45` cannot be verified without Excel, so it becomes a question
   (`test_formula_result_that_cannot_be_verified`).
-- **Two oddities found in testing:** `12:60` and `0 1/2`. Their saved values are kept and listed as
-  edits (`test_unexplained_changes_are_kept_not_guessed`).
+- **Five oddities found in testing:** `12:60`, `1:2:60`, `2024-02-01 24:00`, `0 1/2` and `1E-308`. Their
+  saved values are kept and listed as edits (`test_unexplained_changes_are_kept_not_guessed`).
 - **Other regions.** The real files come from Excel 2021 with Indian settings. US dates follow
-  published examples (`test_us_dates`). Decimal commas (`2,50`) are not supported.
+  published examples (`test_us_dates`). Decimal commas (`1,50`) and month
+  names in other languages (`01. Mai`) are recognised, but only as a question, because there was no
+  such Excel to verify them on.
 - **Other programs.** Google Sheets, LibreOffice and `.xlsx` files are out of scope.
 
 ## How it works
@@ -135,8 +142,9 @@ As a [pre-commit](https://pre-commit.com) hook, it stops damaged CSV files befor
 csvfile.py    read both files, remembering exactly how the original was written
 align.py      pair columns and rows, although Excel may have damaged the IDs
 excel.py      could Excel have turned this original into this saved value?
+              (numeric.py, dates.py, encoding.py and arithmetic.py know the details)
 repair.py     one decision per changed cell
-report.py, html_report.py, cli.py, gitsource.py, arithmetic.py
+report.py, html_report.py, cli.py, gitsource.py
 ```
 
 The main decisions:
@@ -151,6 +159,8 @@ The main decisions:
   If they are not, they become questions.
 - **Rows are paired by what survives damage.** `00123` and `123` share a key, and so do `MARCH1` and
   `Mar-01`. The key only finds the row; it never justifies a repair.
+- **The tests were tested.** Planting 120 small bugs showed gaps in an early version of the suite, and
+  the ones that mattered were closed. A cross-check of every value against every other found a wrong rule as well.
 - **The result is read back before it is written**, and must equal the intended cells.
 
 ## Why it exists
