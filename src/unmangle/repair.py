@@ -342,7 +342,14 @@ def _match_length(row: list[str], source: list[str]) -> list[str]:
 
 
 _SCIENTIFIC = re.compile(r"-?[0-9](\.[0-9]+)?E[+-][0-9]{2,3}")
+_NUMERIC_DATE = re.compile(r"([0-9]{1,4})([-/.])[0-9]{1,2}\2([0-9]{4}|[0-9]{1,2})( .*)?")
 _DATE_LIKE = re.compile(r"[0-9]{1,2}-[A-Z][a-z]{2}(-[0-9]{2})?|[A-Z][a-z]{2}-[0-9]{2}")
+
+
+def _date_style(text: str) -> tuple[bool, str] | None:
+    """Is the year first, and what is the separator? That tells 2024-03-05 from 5/3/2024."""
+    match = _NUMERIC_DATE.fullmatch(text)
+    return (len(match[1]) == 4, match[2]) if match else None
 
 
 class _Profile:
@@ -354,6 +361,9 @@ class _Profile:
         self.has_question_marks = any("??" in v for v in values)
         zero_lengths = {len(v) for v in values if v.startswith("0") and v.isdecimal()}
         uniform = len(zero_lengths) == 1 and all(v.startswith("0") for v in values)
+        styles = {_date_style(v) for v in values}
+        self.date_style = styles.pop() if len(styles) == 1 else None
+        self.lower_case_flags = bool(values) and set(values) <= {"true", "false"}
         self.zero_length = zero_lengths.pop() if uniform and len(values) > 1 else None
 
     def inspect(self, value: str) -> tuple[State, str, str] | None:
@@ -366,6 +376,12 @@ class _Profile:
         if _DATE_LIKE.fullmatch(value) and not self.has_dates:
             reason = "This new value looks like text that Excel turned into a date."
             return State.CHECK, "date", reason
+        if self.date_style and _date_style(value) not in (None, self.date_style):
+            reason = "Excel writes new dates in its own style. The original dates here differ."
+            return State.CHECK, "date", reason
+        if self.lower_case_flags and value in ("TRUE", "FALSE"):
+            reason = "Every original value here is in lower case. Excel writes capitals."
+            return State.CHECK, "boolean", reason
         if self.zero_length and value.isdecimal() and len(value) < self.zero_length:
             reason = f"Every original value here has {self.zero_length} digits and starts with 0."
             return State.CHECK, "leading-zeros", reason

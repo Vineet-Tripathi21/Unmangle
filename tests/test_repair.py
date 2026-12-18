@@ -156,3 +156,34 @@ def test_question_marks_are_normal_where_the_original_has_them():
 def test_dates_are_normal_where_the_original_has_them():
     result = fix("id,d\n1,05-Mar-24\n2,b\n", "id,d\n1,05-Mar-24\n2,b\n3,06-Mar-24\n")
     assert not result.decisions
+
+
+DATED = "id,day,ok\n01,2024-02-01,true\n02,2024-02-11,false\n03,2024-02-21,true\n"
+
+
+@pytest.mark.parametrize("typed", ["05-03-2024", "3/5/2024", "05.03.2024", "05-03-2024 10:30"])
+def test_a_newly_typed_date_that_excel_rewrote_is_questioned(typed):
+    """Typing 2024-03-05 gives 05-03-2024: kept, but never as if nothing had happened."""
+    result = fix(DATED, f"id,day,ok\n1,01-02-2024,TRUE\n2,{typed},FALSE\n3,21-02-2024,TRUE\n")
+    assert states(result)[3, "day"] is State.CHECK
+    assert result.rows[2][1] == typed
+    edited = "id,day,ok\n1,01-02-2024,TRUE\n2,11-02-2024,FALSE\n3,21-02-2024,TRUE\n"
+    assert states(fix(DATED, edited + f"4,{typed},x\n"))[5, "day"] is State.CHECK
+
+
+def test_a_changed_flag_in_capitals_is_questioned():
+    edited = "id,day,ok\n1,01-02-2024,FALSE\n2,11-02-2024,FALSE\n3,21-02-2024,TRUE\n"
+    assert states(fix(DATED, edited))[2, "ok"] is State.CHECK
+
+
+def test_a_new_date_in_the_style_of_the_column_is_an_ordinary_edit():
+    original = "id,day\n01,01-02-2024\n02,11-02-2024\n"
+    result = fix(original, "id,day\n1,05-02-2024\n2,11-02-2024\n")
+    assert states(result)[2, "day"] is State.EDIT
+
+
+def test_columns_that_mix_styles_raise_no_questions():
+    original = "id,day,ok\n01,2024-02-01,true\n02,11/02/2024,TRUE\n"
+    result = fix(original, "id,day,ok\n1,05-03-2024,FALSE\n2,11-02-2024,TRUE\n")
+    assert states(result)[2, "day"] is State.EDIT
+    assert states(result)[2, "ok"] is State.EDIT
