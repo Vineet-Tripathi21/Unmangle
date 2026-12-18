@@ -170,7 +170,7 @@ def _read_number(text: str) -> Reading | None:
         rule = "e-notation"
     elif value and _is_scientific(_general(value)):
         rule = "long-number"
-    elif re.match(r"0[0-9]", digits):
+    elif _has_leading_zero(digits):
         rule = "leading-zeros"
     elif sign == "+":
         rule = "plus-sign"
@@ -190,8 +190,11 @@ def _number(value: Decimal, text: str, rule: str, scientific: bool = False) -> R
         shown = _NUMBER.fullmatch(saved)
         if not shown or saved != saved.strip():
             return False
-        if shown[3] is None and _has_padding(saved) and Decimal(general) == value:
-            return False  # 007.5 -> 7.500: nothing was lost, so this format was chosen by a person
+        if shown[1] == "+" or _has_leading_zero(shown[2]):
+            return False  # Excel never writes these
+        nothing_lost = Decimal(general) == value and rule != "leading-zeros"
+        if shown[3] is None and _has_padding(saved) and nothing_lost:
+            return False  # 2.50 -> 2.500: a person chose this format
         shown_value = Decimal(saved)
         if shown_value == Decimal(first_save):
             return True
@@ -202,6 +205,10 @@ def _number(value: Decimal, text: str, rule: str, scientific: bool = False) -> R
 
     key = _scientific(Decimal(general)) if _is_scientific(first_save) else general
     return Reading(rule, ("number", key), shown_by)
+
+
+def _has_leading_zero(digits: str) -> bool:
+    return len(digits) > 1 and digits[0] == "0" and digits[1] != "."
 
 
 def _has_padding(text: str) -> bool:

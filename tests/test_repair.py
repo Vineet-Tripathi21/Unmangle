@@ -1,0 +1,113 @@
+import pytest
+from helpers import fix, states
+
+from unmangle.errors import UnmangleError
+from unmangle.repair import State
+
+ORIGINAL = """\
+id,name,city,code
+00123,Asha,Delhi,MARCH1
+00456,Ravi,Pune,1-2
+00789,Meera,Delhi,A7
+"""
+DAMAGED = """\
+id,name,city,code\r
+123,Asha,Delhi,Mar-01\r
+456,Ravi,Pune,01-Feb\r
+789,Meera,Delhi,A7\r
+"""
+
+
+def test_damage_only_gives_back_the_original_bytes():
+    assert fix(ORIGINAL, DAMAGED).data == ORIGINAL.encode()
+
+
+def test_edits_survive_next_to_damage():
+    result = fix(ORIGINAL, DAMAGED.replace("Ravi,Pune", "Ravi,Nagpur"))
+    assert result.data == ORIGINAL.replace("Ravi,Pune", "Ravi,Nagpur").encode()
+    assert states(result)[3, "city"] is State.EDIT
+
+
+def test_sorted_rows_keep_their_new_order():
+    edited = "id,name,city,code\n789,Meera,Delhi,A7\n123,Asha,Delhi,Mar-01\n456,Ravi,Pune,01-Feb\n"
+    result = fix(ORIGINAL, edited)
+    assert result.reordered
+    assert [row[0] for row in result.rows[1:]] == ["00789", "00123", "00456"]
+
+
+def test_sorted_and_edited_rows_are_matched_by_a_damaged_key():
+    result = fix("code,n\nMARCH1,a\nSEPT2,b\n", "code,n\nSep-02,b\nMar-01,changed\n")
+    assert result.rows[1:] == [["SEPT2", "b"], ["MARCH1", "changed"]]
+
+
+def test_deleted_rows_stay_deleted():
+    result = fix(ORIGINAL, DAMAGED.replace("456,Ravi,Pune,01-Feb\r\n", ""))
+    assert result.rows_deleted == [3]
+    assert [row[0] for row in result.rows] == ["id", "00123", "00789"]
+
+
+def test_added_rows_are_kept_and_their_damage_is_flagged():
+    result = fix(ORIGINAL, DAMAGED + "999,Zoya,1.23457E+11,Mar-05\r\n")
+    assert result.rows_added == [5]
+    assert result.rows[-1] == ["999", "Zoya", "1.23457E+11", "Mar-05"]
+    assert states(result)[5, "id"] is State.CHECK
+    assert states(result)[5, "city"] is State.LOST
+    assert states(result)[5, "code"] is State.CHECK
+
+
+def test_columns_moved_added_and_removed():
+    edited = "code,new,id,name\nMar-01,x,123,Asha\n01-Feb,y,456,Ravi\nA7,z,789,Meera\n"
+    result = fix(ORIGINAL, edited)
+    assert result.columns_added == ["new"]
+    assert result.columns_deleted == ["city"]
+    assert result.rows[1] == ["MARCH1", "x", "00123", "Asha"]
+
+
+def test_renamed_column_is_still_repaired():
+    result = fix(ORIGINAL, DAMAGED.replace("id,name", "roll,name"))
+    assert result.rows[0][0] == "roll"
+    assert result.rows[1][0] == "00123"
+
+
+def test_damaged_header_is_restored():
+    assert fix("item,1-2\na,5\nb,6\n", "item,01-Feb\na,5\nb,6\n").rows[0] == ["item", "1-2"]
+
+
+def test_table_without_any_unique_column():
+    original = "a,b,c\n01,x,red\n01,y,red\n02,x,red\n02,y,blue\n"
+    result = fix(original, "a,b,c\n2,y,blue\n1,x,red\n2,x,green\n1,y,red\n")
+    rows = ["02,y,blue", "01,x,red", "02,x,green", "01,y,red"]
+    assert result.rows[1:] == [row.split(",") for row in rows]
+
+
+def test_region_is_inferred_from_the_dates_themselves():
+    us = fix("id,d\na,1-2\nb,2024-02-01\n", "id,d\na,2-Jan\nb,2/1/2024\n")
+    assert us.date_order == "month-day"
+    assert us.rows[1:] == [["a", "1-2"], ["b", "2024-02-01"]]
+
+
+def test_dates_option_overrides_the_inference():
+    result = fix("id,d\na,1-2\n", "id,d\na,2-Jan\n", dates="dmy")
+    assert result.rows[1] == ["a", "2-Jan"]
+    assert states(result) == {(2, "d"): State.CHECK}
+
+
+def test_key_option():
+    original = "x,id\n1,007\n2,008\n"
+    result = fix(original, "x,id\n9,8\n8,7\n", key="id")
+    assert result.rows[1:] == [["9", "008"], ["8", "007"]]
+    with pytest.raises(UnmangleError, match="no column named 'nope'"):
+        fix(original, original, key="nope")
+
+
+def test_edits_the_original_encoding_cannot_hold_switch_to_utf8():
+    result = fix("id,n\n01,José\n02,Ana\n".encode("cp1252"), "id,n\n1,José\n2,अना\n")
+    assert result.data == "\ufeffid,n\n01,José\n02,अना\n".encode()
+    assert "UTF-8" in result.notes[0]
+
+
+def test_rows_beyond_excels_limit_are_reported(monkeypatch):
+    monkeypatch.setattr("unmangle.repair.EXCEL_MAX_ROWS", 3)
+    result = fix(ORIGINAL, "".join(DAMAGED.splitlines(keepends=True)[:3]))
+    assert "last 1 rows" in result.warnings[0]
+    assert result.needs_review

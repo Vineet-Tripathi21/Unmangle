@@ -9,7 +9,9 @@ from pathlib import Path
 
 import pytest
 
+from unmangle.csvfile import parse_table
 from unmangle.excel import decode_cp1252, explain, match_key
+from unmangle.repair import State, repair
 
 FIXTURES = Path(__file__).parent / "fixtures/real_excel"
 
@@ -32,13 +34,15 @@ SAVES = [
 NOT_HANDLED = {"12:60", "0 1/2"}
 
 
-def changed_cells():
+def changed_cells() -> list:
+    cells = []
     for source, saved_name in SAVES:
         original, saved = read(source), read(saved_name)
         assert original.keys() == saved.keys()
         for case, value in original.items():
             if value != saved[case] and value not in NOT_HANDLED:
-                yield pytest.param(value, saved[case], id=f"{saved_name}:{case}")
+                cells.append(pytest.param(value, saved[case], id=f"{saved_name}:{case}"))
+    return cells
 
 
 @pytest.mark.parametrize(("original", "saved"), changed_cells())
@@ -51,3 +55,37 @@ def test_damaged_values_still_pair_with_their_original(original, saved):
     if not explain(original, saved, "dmy").certain:
         pytest.skip("the result of a function call says nothing about its formula")
     assert match_key(original) == match_key(saved)
+
+
+@pytest.mark.parametrize("value", sorted(NOT_HANDLED))
+def test_unexplained_changes_are_kept_not_guessed(value):
+    original, saved = read("values_bom.csv"), read("values_bom.utf8.csv")
+    case = next(case for case, v in original.items() if v == value)
+    assert saved[case] != value
+    assert explain(value, saved[case], "dmy") is None
+
+
+def table(name: str):
+    return parse_table((FIXTURES / name).read_bytes(), name)
+
+
+def test_a_column_reformatted_in_excel_comes_back_byte_for_byte():
+    result = repair(table("students.csv"), table("students.reformatted.csv"))
+    assert result.data == (FIXTURES / "students.csv").read_bytes()
+
+
+def test_sorting_editing_deleting_and_adding_in_real_excel():
+    """The steps are in tools/make_fixtures.ps1: sort by name, two edits, one row out, one in."""
+    original = table("students.csv")
+    result = repair(original, table("students.edited.csv"))
+    edits = [(d.column_name, d.result) for d in result.decisions if d.state is State.EDIT]
+    assert edits == [("city", "Kochi"), ("marks", "77")]
+
+    by_id = {row[0]: row for row in original.rows[1:]}
+    *students, added = result.rows[1:]
+    assert len(students) == len(by_id) - 1
+    for row in students:
+        differing = [new for old, new in zip(by_id[row[0]], row, strict=True) if old != new]
+        assert set(differing) <= {"Kochi", "77"}
+    assert added[:4] == ["999", "Zara New", "9800000999", "9.999E+11"]
+    assert result.count(State.LOST) == 1

@@ -37,6 +37,7 @@ class Rows:
     candidates: list[tuple[int, ...]]
     deleted: list[int]
     reordered: bool
+    order_assumed: bool  # rows that look alike were paired by position, with nothing to confirm it
 
 
 def pair_columns(original: list[str], edited: list[str]) -> Columns:
@@ -119,6 +120,7 @@ class _Matcher:
         self.free_original = dict.fromkeys(range(len(original)))
         self.free_edited = dict.fromkeys(range(len(edited)))
         self.has_evidence = False
+        self.order_assumed = False
 
     def _assign(self, edited: int, originals: tuple[int, ...]) -> None:
         self._assign_group([edited], originals)
@@ -153,11 +155,16 @@ class _Matcher:
                 self._assign(group[0], (choices[0],))
             else:
                 unclear.append((choices, group))
-        in_order = self._in_order()
+        # Pair look-alikes first with first, second with second. If that puts the whole file in its
+        # old order, nobody sorted it and the pairs are right. Otherwise they would be a guess.
+        certain = {row: c[0] for row, c in enumerate(self.candidates) if c}
+        by_place = [z for c, g in unclear if len(c) == len(g) for z in zip(g, c, strict=True)]
+        together = sorted([*certain.items(), *by_place])
+        in_order = all(a < b for (_, a), (_, b) in pairwise(together))
         for choices, group in unclear:
             identical = all(self.rows[c] == self.rows[choices[0]] for c in choices)
             if identical or (in_order and len(choices) == len(group)):
-                # Identical twins, or an unsorted file: the first goes with the first.
+                self.order_assumed |= not identical and not certain
                 for index, choice in zip(group, choices, strict=False):
                     self._assign(index, (choice,))
             else:
@@ -227,4 +234,4 @@ class _Matcher:
                 below_header[id(group)] = tuple(row + 1 for row in group)
         candidates = [below_header[id(group)] for group in self.candidates]
         deleted = [row + 1 for row in self.free_original]
-        return Rows(candidates, deleted, not self._in_order())
+        return Rows(candidates, deleted, not self._in_order(), self.order_assumed)

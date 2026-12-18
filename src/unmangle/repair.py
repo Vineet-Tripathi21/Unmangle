@@ -256,6 +256,11 @@ class _Merge:
     def _report(self, result: list[list[str]], raw: list[str | None]) -> Repair:
         original, edited, columns = self.original, self.edited, self.columns
         warnings, notes = list(columns.warnings), []
+        if self.rows.order_assumed:
+            warnings.append(
+                "Excel made rows look alike, so they were paired by position. If you sorted the"
+                " file, do not use the result: the values may be in the wrong rows."
+            )
         if len(original.rows) > EXCEL_MAX_ROWS == len(edited.rows):
             missing = len(original.rows) - EXCEL_MAX_ROWS
             warnings.append(
@@ -303,7 +308,7 @@ _DATE_LIKE = re.compile(r"[0-9]{1,2}-[A-Z][a-z]{2}(-[0-9]{2})?|[A-Z][a-z]{2}-[0-
 
 
 class _Profile:
-    """What a column's original values look like, to spot damage where there is no original."""
+    """What a column's original values look like, to spot damage in values typed since."""
 
     def __init__(self, values: list[str]):
         self.has_scientific = any(_SCIENTIFIC.fullmatch(v) for v in values)
@@ -315,13 +320,13 @@ class _Profile:
 
     def inspect(self, value: str) -> tuple[State, str, str] | None:
         if _SCIENTIFIC.fullmatch(value) and not self.has_scientific:
-            reason = "Excel dropped digits from this number. There is no original to restore."
+            reason = "Excel dropped digits from this new value. They cannot be recovered."
             return State.LOST, "long-number", reason
         if "??" in value and not self.has_question_marks:
-            reason = "Excel replaced characters with '?'. There is no original to restore."
+            reason = "Excel replaced characters with '?' in this new value. They are lost."
             return State.LOST, "lost-characters", reason
         if _DATE_LIKE.fullmatch(value) and not self.has_dates:
-            reason = "This looks like text that Excel turned into a date. No original to compare."
+            reason = "This new value looks like text that Excel turned into a date."
             return State.CHECK, "date", reason
         if self.zero_length and value.isdecimal() and len(value) < self.zero_length:
             reason = f"Every original value here has {self.zero_length} digits and starts with 0."

@@ -11,8 +11,8 @@ from unmangle.errors import UnmangleError
 from unmangle.excel import DATE_ORDERS
 from unmangle.gitsource import NotInRevision, read_committed
 from unmangle.html_report import as_html
-from unmangle.repair import Decision, State, repair
-from unmangle.report import as_json, as_text, printable, verdict
+from unmangle.repair import Decision, Repair, State, repair
+from unmangle.report import as_json, as_text, printable
 
 OK, NEEDS_REVIEW, FAILED = 0, 1, 2
 
@@ -92,6 +92,7 @@ def _add_matching_options(parser: argparse.ArgumentParser) -> None:
 
 def _fix(options: argparse.Namespace) -> int:
     original, edited_path = _inputs(options)
+    edited = read_table(edited_path)
     output = options.output or edited_path.with_name(f"{edited_path.stem}.fixed.csv")
     sources = [edited_path] if options.from_git else [Path(options.files[0]), edited_path]
     targets = [] if options.dry_run else [output]
@@ -101,7 +102,6 @@ def _fix(options: argparse.Namespace) -> int:
     if options.review and not sys.stdin.isatty():
         raise UnmangleError("--review asks questions, so it needs a terminal.")
 
-    edited = read_table(edited_path)
     choose = _ask if options.review else None
     result = repair(original, edited, key=options.key, dates=options.dates, choose=choose)
 
@@ -182,11 +182,11 @@ def _check(options: argparse.Namespace) -> int:
     return status
 
 
-def _check_message(path: Path, result, damaged: bool) -> str:
+def _check_message(path: Path, result: Repair, damaged: bool) -> str:
     if not damaged:
         return "No Excel damage."
-    count = result.count(State.RESTORED)
+    uncertain = result.count(State.CHECK) + result.count(State.LOST) + len(result.warnings)
     return (
-        f"Excel damaged {count:,} cells. To repair them: unmangle {path} --from-git\n"
-        f"  After that: {verdict(result)}"
+        f"Excel damage found. Can be restored: {result.count(State.RESTORED):,}. Needs a person:"
+        f" {uncertain:,}.\n  To repair it: unmangle {path} --from-git"
     )

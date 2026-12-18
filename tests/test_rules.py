@@ -1,0 +1,111 @@
+"""One line per claim about Excel.
+
+The RESTORED pairs were seen in real Excel, see test_real_excel.py. The KEPT pairs are near
+misses: the value changed in a way that Excel does not cause.
+"""
+
+import pytest
+
+from unmangle.excel import explain
+
+RESTORED = [
+    ("leading-zeros", "00123", "123"),
+    ("leading-zeros", "09876543210", "9876543210"),
+    ("leading-zeros", "007.50", "7.5"),
+    ("leading-zeros", " 00123", "123"),
+    ("leading-zeros", "00123", "123.00"),  # then formatted as a number
+    ("long-number", "123456789012", "1.23457E+11"),
+    ("long-number", "4111111111111111", "4.11111E+15"),
+    ("long-number", "4111111111111111", "4.11E+15"),  # saved twice
+    ("long-number", "4111111111111111", "4111111111111110"),  # then formatted as a number
+    ("long-number", "+919876543210", "9.19877E+11"),
+    ("long-number", "99999999999.5", "1E+11"),
+    ("e-notation", "1E5", "1.00E+05"),
+    ("e-notation", "2310009E13", "2.31E+19"),
+    ("number-format", "2.50", "2.5"),
+    ("number-format", "0.1234567890123456789", "0.123456789"),
+    ("number-format", "(5)", "-5"),
+    ("plus-sign", "+5", "5"),
+    ("thousands", "1,234.5", "1,234.50"),
+    ("thousands", "1000,000", "10,00,000"),
+    ("percent", "0.125%", "0.13%"),
+    ("currency", "₹500", "₹ 500"),
+    ("currency", "₹500", "? 500"),
+    ("boolean", "true", "TRUE"),
+    ("date", "MARCH1", "Mar-01"),
+    ("date", "SEPT2", "Sep-02"),
+    ("date", "1-2", "01-Feb"),
+    ("date", "12-13", "Dec-13"),
+    ("date", "2024-02-01", "01-02-2024"),
+    ("date", "2024-02-01 10:30:45", "01-02-2024 10:30"),
+    ("date-serial", "MARCH1", "36951"),
+    ("time", "1:2:3", "01:02:03"),
+    ("time", "12:30:45.5", "30:45.5"),
+    ("formula", "=1+1", "2"),
+    ("formula", "+1-999-9999999", "-10000997"),
+    ("formula", "=1/0", "#DIV/0!"),
+    ("formula", "-foo", "#NAME?"),
+    ("formula", '="00123"', "00123"),
+    ("mojibake", "José", "JosÃ©"),
+    ("lost-characters", "नमस्ते", "??????"),
+    ("lost-characters", "😀", "??"),
+]
+
+KEPT = [
+    ("00123", "124"),
+    ("00123", "0123"),
+    ("4111111111111111", "5.5E+15"),
+    ("4111111111111111", "4.12E+15"),
+    ("123456789012", "123456789013"),
+    ("MARCH1", "Apr-01"),
+    ("MARCH1", "Mar-02"),
+    ("MARCH1", "36952"),
+    ("1-2", "02-Jan"),  # wrong way round for a day-month region
+    ("2024-02-01", "02-01-2024"),
+    ("José", "Jose"),
+    ("नमस्ते", "?????"),  # one question mark too few
+    ("true", "yes"),
+    ("true", "FALSE"),
+    ("2.50", "2.6"),
+    ("2.50", "2.500"),
+    ("5", "5.00"),  # Excel leaves 5 alone, so a person chose this format
+    ("1,000", "1000"),
+    ("=1+1", "3"),
+    ("₹500", "₹ 501"),
+    ("₹500", "€ 500"),
+    ("10%", "0.1"),
+    ("12:30", "12:31"),
+    ("00123", ""),
+    ("", "0"),
+    ("abc", "ABC"),
+    ("-foo", "foo"),
+]
+
+
+@pytest.mark.parametrize(("rule", "original", "saved"), RESTORED)
+def test_excel_damage_is_recognised(rule, original, saved):
+    explanation = explain(original, saved, "dmy")
+    assert explanation is not None
+    assert (explanation.rule, explanation.certain) == (rule, True)
+
+
+@pytest.mark.parametrize(("original", "saved"), KEPT)
+def test_human_edits_are_not_blamed_on_excel(original, saved):
+    assert explain(original, saved, "dmy") is None
+
+
+@pytest.mark.parametrize(
+    ("original", "saved"),
+    [("1-2", "2-Jan"), ("MARCH1", "1-Mar"), ("2024-02-01", "2/1/2024"), ("MARCH32", "Mar-32")],
+)
+def test_us_dates(original, saved):
+    """Documented behaviour of US Excel; there was no US machine to verify it on."""
+    assert explain(original, saved, "mdy").rule == "date"
+
+
+def test_uncheckable_formula_is_never_certain():
+    assert not explain("=SUM(1,2)", "3", "dmy").certain
+
+
+def test_cell_cut_at_excels_limit():
+    assert explain("x" * 40000, "x" * 32767).rule == "cell-limit"
