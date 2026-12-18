@@ -32,6 +32,10 @@ try {
     # A second open-and-save: scientific notation loses more digits each time.
     Save-Roundtrip 'values_bom.utf8.csv' 'values_bom.utf8.twice.csv' $CsvUtf8
 
+    Save-Roundtrip 'random.csv' 'random.ansi.csv' $CsvAnsi
+    Save-Roundtrip 'random.csv' 'random.utf8.csv' $CsvUtf8
+    Save-Roundtrip 'random.utf8.csv' 'random.utf8.twice.csv' $CsvUtf8
+
     if (Test-Path (Join-Path $dir 'students.csv')) {
         # What people really do: sort by name, change two cells, delete a row, add a row.
         Save-Roundtrip 'students.csv' 'students.edited.csv' $CsvUtf8 {

@@ -127,3 +127,12 @@ def test_sorting_editing_deleting_and_adding_in_real_excel():
         assert set(differing) <= {"Kochi", "77"}
     assert added[:4] == ["999", "Zara New", "9800000999", "9.999E+11"]
     assert result.count(State.LOST) == 1
+
+
+@pytest.mark.parametrize("saved", ["random.utf8.csv", "random.ansi.csv", "random.utf8.twice.csv"])
+def test_6000_random_values_come_back_byte_for_byte(saved):
+    """tools/make_random.py chose the values and real Excel changed more than 3,800 of them."""
+    result = repair(table("random.csv"), table(saved))
+    assert result.count(State.RESTORED) > 3800
+    assert result.count(State.RESTORED) == len(result.decisions)
+    assert result.data == (FIXTURES / "random.csv").read_bytes()
