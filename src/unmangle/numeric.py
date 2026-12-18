@@ -2,6 +2,7 @@
 
 import re
 from decimal import ROUND_HALF_UP, Decimal
+from functools import lru_cache
 
 from unmangle.encoding import lose_characters
 from unmangle.reading import Reading
@@ -11,10 +12,11 @@ _PLAIN = r"[0-9]+(?:\.[0-9]*)?"
 _GROUPED = r"[0-9]+(?:,[0-9]+)*,[0-9]{3}(?:\.[0-9]*)?"
 _PERCENT = re.compile(rf" *([+-]?{_PLAIN}) *% *")
 _THOUSANDS = re.compile(rf" *([+-]?{_GROUPED}) *")
-_PARENTHESES = re.compile(rf" *\(({_PLAIN})\) *")
-_MONEY = re.compile(rf" *([₹€£$¥?]) *({_GROUPED}|{_PLAIN}) *")
+_PARENTHESES = re.compile(rf" *\(({_GROUPED}|{_PLAIN})\) *")
+_MONEY = re.compile(rf" *(-?)([₹€£$¥?]) *(-?)({_GROUPED}|{_PLAIN}) *")
 
 
+@lru_cache(maxsize=1 << 18)  # pairing the rows and explaining a cell both read it
 def read_number(text: str) -> Reading | None:
     match = _NUMBER.fullmatch(text)
     if not match:
@@ -162,18 +164,29 @@ def read_thousands(text: str) -> Reading | None:
 def read_parentheses(text: str) -> Reading | None:
     """Accountants write -5 as (5), and Excel agrees."""
     match = _PARENTHESES.fullmatch(text)
+    if match and "," in match[1]:
+        return read_thousands("-" + match[1])
     value = to_excel_precision("-" + match[1]) if match else None
     return None if value is None else number_reading(value, text, "number-format")
 
 
-def read_money(text: str) -> Reading | None:
+def _parse_money(text: str) -> tuple[str, str] | None:
+    """The symbol and the signed amount: -₹500 and ₹ -500 are the same."""
     match = _MONEY.fullmatch(text)
-    if not match:
+    if not match or (match[1] and match[3]):
         return None
-    amount, symbols = match[2], {match[1], lose_characters(match[1])}
+    return match[2], match[1] + match[3] + match[4]
+
+
+def read_money(text: str) -> Reading | None:
+    money = _parse_money(text)
+    if not money:
+        return None
+    symbol, amount = money
+    symbols = symbol, lose_characters(symbol)
 
     def shown_by(saved: str) -> bool:
-        shown = _MONEY.fullmatch(saved)
-        return shown is not None and shown[1] in symbols and _same_amount(amount, shown[2])
+        shown = _parse_money(saved)
+        return shown is not None and shown[0] in symbols and _same_amount(amount, shown[1])
 
     return Reading("currency", ("money", _two_decimals(amount)), shown_by)

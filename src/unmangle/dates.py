@@ -121,12 +121,14 @@ def _parse_shown_date(saved: str, order: str) -> Calendar | None:
         return _month_and_year(month, match[2]) if month else None
     if re.fullmatch(r"[0-9]{1,2}-[A-Z][a-z]{2}(-[0-9]{2})?", saved):
         return parse_date(saved, order)
+    if "." in saved and not saved[-5:].startswith("."):
+        return None  # 01.02.2003 is a date, 1.2.3 is a version number
     return parse_date(saved, order) if _THREE_NUMBERS.fullmatch(saved) else None
 
 
 def read_date(text: str, order: str) -> Reading | None:
     value = parse_date(text.strip(" "), order)
-    if not value:
+    if not value or "." in text:  # 1.2.3 stays text, except in regions that write dates like that
         return None
     return Reading("date", None, lambda saved: _parse_shown_date(saved, order) == value)
 
@@ -192,6 +194,8 @@ def _clock(text: str) -> tuple[int, int, int, Decimal, str] | None:
         return None
     hour, minute, second = int(match[1]), int(match[2]), int(match[3] or 0)
     half = (match[5] or "").upper()
-    if minute > 59 or second > 59 or (half and not 1 <= hour <= 12):
+    if minute > 59 or second > 59 or (half and hour > 12):
         return None
+    if half:
+        hour = hour or 12  # 0:30 am is another way to write 12:30 AM
     return hour, minute, second, Decimal(match[4] or 0), half

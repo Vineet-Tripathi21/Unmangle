@@ -32,7 +32,7 @@ SAVES = [
 ]
 
 # Excel did change these, and Unmangle does not claim to know why. See "Not handled" in the README.
-NOT_HANDLED = {"12:60", "0 1/2"}
+NOT_HANDLED = {"12:60", "1:2:60", "0 1/2", "2024-02-01 24:00", "1E-308"}
 
 
 def changed_cells() -> list:
@@ -64,6 +64,43 @@ def test_unexplained_changes_are_kept_not_guessed(value):
     case = next(case for case, v in original.items() if v == value)
     assert saved[case] != value
     assert explain(value, saved[case], "dmy") is None
+
+
+def all_saves() -> dict[str, set[str]]:
+    """Every original value with everything real Excel turned it into."""
+    saves = {}
+    for source, saved_name in SAVES:
+        original, saved = read(source), read(saved_name)
+        for case, value in original.items():
+            saves.setdefault(value, set()).add(saved[case])
+    return saves
+
+
+# Two spellings of one value, which Excel happens to keep apart.
+SAME_MEANING = [{"$5", "$ 5"}, {"2024-1-5", "05-Jan-24"}, {"5-Jan-24", "05-01-2024"}]
+
+
+def same_number(a: str, b: str) -> bool:
+    try:
+        return f"{float(a):.2E}" == f"{float(b):.2E}"
+    except ValueError:
+        return False
+
+
+def test_no_value_is_blamed_for_the_damage_of_another():
+    """About 100,000 pairs: an original must not explain what Excel made of a different value."""
+    saves = all_saves()
+    wrong = []
+    for original, real in saves.items():
+        for saved in set().union(*saves.values()) - real - {original}:
+            explanation = explain(original, saved, "dmy")
+            if not explanation or not explanation.certain or saved.startswith("#"):
+                continue
+            if {original, saved} not in SAME_MEANING and not any(
+                same_number(saved, own) for own in real
+            ):
+                wrong.append((original, saved))
+    assert wrong == []
 
 
 def table(name: str):

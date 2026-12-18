@@ -85,6 +85,7 @@ def explain(original: str, saved: str, order: str = "dmy") -> Explanation | None
 
 _FOREIGN_DATE = re.compile(
     r"[0-9]{1,2}[-./ ]+[^\W\d_]{2,}\.?([-./ ]+[0-9]{2,4})?|[^\W\d_]{2,}\.?[-./ ]+[0-9]{2}"
+    r"|[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{4}"
 )
 _DATE_PIECES = re.compile(r"[0-9]{1,4}([-/. ][0-9]{1,4}){1,2}|[^\W\d_]{3,}[- ]?[0-9]{1,4}")
 _SWAP_SEPARATORS = str.maketrans(",.", ".,")
@@ -122,6 +123,8 @@ def match_key(text: str) -> Hashable:
         return _ERROR_KEY
     # Mojibake and '?' loss only touch other characters, so plain ASCII is what survives.
     plain = _NOT_PLAIN.sub("", text).strip(" ")
+    if plain.isdecimal() and len(plain) <= 11:  # most cells; the long way gives the same key
+        return "number", plain.lstrip("0") or "0"
     if len(text) <= MAX_CONVERTIBLE and (reading := _read(plain, "dmy", for_key=True)):
         return reading.key
     return plain.replace(" ", "")[:MAX_CONVERTIBLE]

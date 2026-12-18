@@ -6,6 +6,8 @@ import sys
 
 import pytest
 
+from unmangle.cli import _use_colour
+
 FILES = {"a.csv": "id,n\n007,x\n008,y\n", "b.csv": "id,n\r\n7,x\r\n8,z\r\n"}
 UNSURE = {"a.csv": "id,n\n1,=SUM(A1)\n2,x\n", "b.csv": "id,n\n1,5\n2,x\n"}
 
@@ -116,3 +118,28 @@ def test_runs_as_a_module():
     done = subprocess.run([sys.executable, "-m", "unmangle", "--version"], capture_output=True)
     assert done.returncode == 0
     assert done.stdout.startswith(b"unmangle ")
+
+
+def test_html_report_is_written_next_to_the_result(run, tmp_path):
+    status, out, _ = run(FILES, "a.csv", "b.csv", "--html", "report.html")
+    assert status == 0
+    assert "Wrote report.html" in out
+    assert "Restored 2 damaged cells" in (tmp_path / "report.html").read_text(encoding="utf-8")
+
+
+def test_no_color_is_respected(monkeypatch):
+    monkeypatch.setattr("sys.stdout", type("Terminal", (), {"isatty": lambda self: True})())
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    assert _use_colour("auto")
+    monkeypatch.setenv("NO_COLOR", "1")
+    assert not _use_colour("auto")
+
+
+def test_review_shows_both_values(run, monkeypatch):
+    terminal = io.StringIO("o\n")
+    terminal.isatty = lambda: True
+    monkeypatch.setattr("sys.stdin", terminal)
+    _, _, err = run(UNSURE, "a.csv", "b.csv", "--review")
+    assert "row 2, n" in err
+    assert "'=SUM(A1)'" in err
+    assert "'5'" in err

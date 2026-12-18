@@ -14,6 +14,7 @@ from hypothesis import strategies as st
 from unmangle.csvfile import parse_table
 from unmangle.errors import UnmangleError
 from unmangle.excel import explain, match_key
+from unmangle.numeric import read_number
 from unmangle.repair import State
 
 settings.register_profile("unmangle", deadline=None)
@@ -132,3 +133,9 @@ def test_whatever_is_explained_can_also_be_paired(original, saved, order):
     explanation = explain(original, saved, order)
     if explanation and explanation.certain and explanation.rule != "date-serial":
         assert match_key(original) == match_key(saved)
+
+
+@given(st.integers(0, 10**11 - 1), st.integers(0, 3))
+def test_the_shortcut_for_plain_integers_changes_no_key(number, zeros):
+    text = ("0" * zeros + str(number))[:11]
+    assert match_key(text) == read_number(text).key

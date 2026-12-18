@@ -68,10 +68,10 @@ def test_the_same_file_twice(run):
 
 def test_damage_by_an_excel_in_another_language_is_questioned():
     """Constructed from how German Excel is known to behave, not recorded from one."""
-    original = "id;a;b;c\nx;1.5;1,50;1234567890123\ny;2.50;3;4\n"
-    result = fix(original, "id;a;b;c\nx;01. Mai;1,5;1,23457E+12\ny;Feb 50;3;4\n")
+    original = "id;a;b;c\nx;1.5;1,50;1234567890123\ny;2.50;3;1.2.3\n"
+    result = fix(original, "id;a;b;c\nx;01. Mai;1,5;1,23457E+12\ny;Feb 50;3;01.02.2003\n")
     assert set(states(result).values()) == {State.CHECK}
-    assert len(result.decisions) == 4
+    assert len(result.decisions) == 5
 
 
 def test_words_next_to_numbers_are_not_mistaken_for_foreign_dates():

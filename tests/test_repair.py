@@ -111,3 +111,30 @@ def test_rows_beyond_excels_limit_are_reported(monkeypatch):
     result = fix(ORIGINAL, "".join(DAMAGED.splitlines(keepends=True)[:3]))
     assert "last 1 rows" in result.warnings[0]
     assert result.needs_review
+
+
+def test_text_cut_by_a_person_is_an_edit_even_in_a_very_long_cell():
+    long = "x" * 40_000
+    result = fix(f"id,n\n1,{long}\n", f"id,n\n1,{long[:100]}\n")
+    assert states(result) == {(2, "n"): State.EDIT}
+
+
+def test_blank_ids_are_not_a_key():
+    original = "id,a,b,c\n,p,q,r\n,s,t,u\n"
+    assert fix(original, "id,a,b,c\n,s,t,new\n,p,q,r\n").rows_deleted == []
+
+
+def test_an_unchanged_file_order_is_not_called_sorted():
+    assert not fix(ORIGINAL, DAMAGED).reordered
+
+
+def test_a_row_replaced_in_place_is_paired_by_position():
+    result = fix("id,n\n01,a\n02,b\n03,c\n", "id,n\n1,a\n9,z\n3,c\n")
+    assert result.rows_added == []
+    assert result.rows_paired == 3
+
+
+def test_empty_cells_at_the_end_are_dropped_only_if_excel_added_them():
+    assert fix("id,n,m\n01,x,\n02,y\n", "id,n,m\n1,x,\n2,y,\n").data == (
+        b"id,n,m\n01,x,\n02,y\n"
+    )

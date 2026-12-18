@@ -1,8 +1,12 @@
+import re
 import subprocess
+from pathlib import Path
 
 import pytest
 
 from unmangle.cli import main
+
+ROOT = Path(__file__).parent.parent
 
 
 @pytest.fixture
@@ -72,3 +76,11 @@ def test_outside_a_repository(tmp_path, monkeypatch, capsys):
     (tmp_path / "x.csv").write_text("a\n1\n")
     assert main([str(tmp_path / "x.csv"), "--from-git"]) == 2
     assert "not in a git repository" in capsys.readouterr().err
+
+
+def test_the_pre_commit_hook_runs_a_command_that_exists(repo, capsys):
+    hook = (ROOT / ".pre-commit-hooks.yaml").read_text()
+    entry = re.search(r"entry: (.+)", hook)[1].split()
+    assert entry[0] == "unmangle"
+    assert main([*entry[1:], "d.csv"]) == 0  # pre-commit adds the file names
+    assert "OK" in capsys.readouterr().out
