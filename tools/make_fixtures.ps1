@@ -1,0 +1,62 @@
+# Makes the golden files in tests/fixtures/real_excel with a real, hidden copy of Excel.
+# Developer tool: needs Windows and Excel. The tests only need the files it writes.
+#
+#   powershell -ExecutionPolicy Bypass -File tools/make_fixtures.ps1
+
+$ErrorActionPreference = 'Stop'
+$dir = Join-Path $PSScriptRoot '..\tests\fixtures\real_excel' | Resolve-Path
+$CsvAnsi = 6
+$CsvUtf8 = 62
+
+$excel = New-Object -ComObject Excel.Application
+$excel.Visible = $false
+$excel.DisplayAlerts = $false
+
+# Opens $Source, optionally lets $Edit change the sheet, saves it as $Target.
+function Save-Roundtrip([string]$Source, [string]$Target, [int]$Format, [scriptblock]$Edit) {
+    $book = $excel.Workbooks.Open((Join-Path $dir $Source))
+    if ($Edit) { & $Edit $book.Worksheets.Item(1) | Out-Null }
+    $out = Join-Path $dir $Target
+    if (Test-Path $out) { Remove-Item $out }
+    $book.SaveAs($out, $Format)
+    $book.Close($false)
+    Write-Host "$Source -> $Target"
+}
+
+try {
+    # Every tricky value, untouched by a human: both encodings in, both save types out.
+    foreach ($name in 'values', 'values_bom') {
+        Save-Roundtrip "$name.csv" "$name.ansi.csv" $CsvAnsi
+        Save-Roundtrip "$name.csv" "$name.utf8.csv" $CsvUtf8
+    }
+    # A second open-and-save: scientific notation loses more digits each time.
+    Save-Roundtrip 'values_bom.utf8.csv' 'values_bom.utf8.twice.csv' $CsvUtf8
+
+    if (Test-Path (Join-Path $dir 'students.csv')) {
+        # What people really do: sort by name, change two cells, delete a row, add a row.
+        Save-Roundtrip 'students.csv' 'students.edited.csv' $CsvUtf8 {
+            param($sheet)
+            $sheet.UsedRange.Sort($sheet.Range('B1'), 1, [Type]::Missing, [Type]::Missing, 1,
+                [Type]::Missing, 1, 1)
+            $sheet.Range('G3').Value2 = 'Pune'
+            $sheet.Range('I5').Value2 = 77
+            $sheet.Rows.Item(8).Delete()
+            $next = $sheet.UsedRange.Rows.Count + 1
+            $sheet.Cells.Item($next, 1).Value2 = '00999'
+            $sheet.Cells.Item($next, 2).Value2 = 'Zara New'
+            $sheet.Cells.Item($next, 3).Value2 = '09800000999'
+            $sheet.Cells.Item($next, 4).Value2 = '999900001111'
+        }
+        # "Fixing" 4.11E+15 and Mar-01 by picking another cell format makes new damage.
+        Save-Roundtrip 'students.csv' 'students.reformatted.csv' $CsvUtf8 {
+            param($sheet)
+            $sheet.Columns.Item(4).NumberFormat = '0'
+            $sheet.Columns.Item(5).NumberFormat = '0'
+            $sheet.Columns.Item(6).NumberFormat = 'General'
+        }
+    }
+}
+finally {
+    $excel.Quit()
+    [void][Runtime.InteropServices.Marshal]::ReleaseComObject($excel)
+}
