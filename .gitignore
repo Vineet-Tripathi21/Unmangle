@@ -8,3 +8,4 @@ dist/
 .coverage
 htmlcov/
 *.fixed.csv
+_site/

@@ -31,11 +31,12 @@ build-backend = "hatchling.build"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
-pythonpath = ["tests"]
+pythonpath = ["tests", "web"]
 
 [tool.mypy]
 strict = true
-files = ["src"]
+files = ["src", "web"]
+mypy_path = "web"
 
 [tool.ruff]
 line-length = 100

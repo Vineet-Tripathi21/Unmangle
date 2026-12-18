@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'">
+<title>Unmangle: undo what Excel did to your CSV, and keep your edits</title>
+<meta name="description" content="Excel silently changes CSV files. Unmangle compares the file with your original, undoes Excel's damage and keeps your edits. Runs in your browser.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="name" href="#trap">Unmangle</a>
+  <nav>
+    <a href="#repair">Repair a file</a>
+    <a href="#quiz">Excel or you?</a>
+    <a href="https://github.com/Vineet-Tripathi21/Unmangle">Source code</a>
+  </nav>
+</header>
+<main>
+
+<section id="trap">
+  <h1>You changed 3&nbsp;cells. Excel changed <span id="damage-count">39</span>.</h1>
+  <p class="lead">Somebody opened this lab file in Excel, sorted it by patient, made three edits and
+  saved. Choose a way to repair it and see what happens to the data.</p>
+  <div class="tabs" role="radiogroup" aria-label="Ways to repair the file" id="strategies"></div>
+  <p class="outcome" id="outcome" aria-live="polite"></p>
+  <div class="scroll"><table class="sheet" id="sheet"></table></div>
+  <ul class="legend" id="legend"></ul>
+  <div id="asked" hidden>
+    <h2>Why it asks instead of guessing</h2>
+    <ul>
+      <li><b>Both blank controls</b> have the ID <code>5.0012E+11</code> now, and the rows were sorted.
+      Nothing in the file says which is which.</li>
+      <li><b>Omar&rsquo;s gene</b> was changed to <code>MARCH3</code>, and Excel turned the new value into
+      <code>Mar-03</code>. The original says <code>DEC1</code>, so putting that back would undo the edit.</li>
+      <li><b>Kabir&rsquo;s new phone number</b> has 10 digits. All the others have 11 and start with 0.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="repair">
+  <h2>Repair a file</h2>
+  <p>You need two files: the original, and the one Excel saved. They are compared inside this tab and
+  are not uploaded anywhere.</p>
+  <div class="files">
+    <label class="drop" id="drop-original"><span>Original CSV</span>
+      <output>Choose or drop the file from before Excel</output>
+      <input type="file" id="file-original" accept=".csv,.tsv,.txt,text/csv"></label>
+    <label class="drop" id="drop-edited"><span>CSV saved by Excel</span>
+      <output>Choose or drop the file you edited</output>
+      <input type="file" id="file-edited" accept=".csv,.tsv,.txt,text/csv"></label>
+  </div>
+  <p class="actions">
+    <button id="run" class="primary" disabled>Repair</button>
+    <button id="example">Try it with a class list of 30 students</button>
+  </p>
+  <p id="status" role="status"></p>
+  <div id="result" hidden>
+    <h3 id="verdict" tabindex="-1"></h3>
+    <div id="warnings"></div>
+    <ul id="notes"></ul>
+    <p class="actions">
+      <button id="save-csv" class="primary">Download repaired CSV</button>
+      <button id="save-report">Download report</button>
+    </p>
+    <div id="groups"></div>
+    <div class="tabs" role="radiogroup" aria-label="Show" id="filters"></div>
+    <div class="scroll"><table class="changes"><thead><tr><th scope="col">Row</th>
+      <th scope="col">Column</th><th scope="col">Result</th><th scope="col">Original</th>
+      <th scope="col">After Excel</th><th scope="col">Why</th></tr></thead>
+      <tbody id="changes"></tbody></table></div>
+    <button id="more" hidden>Show more</button>
+  </div>
+</section>
+
+<section id="quiz">
+  <h2>Excel or you?</h2>
+  <p>This is the decision behind every cell: could Excel have done this by itself? Try six.</p>
+  <ol id="questions"></ol>
+  <p class="outcome" id="score" aria-live="polite"></p>
+</section>
+
+<section id="evidence">
+  <h2>How we know it is right</h2>
+  <dl id="facts"></dl>
+  <p><a href="https://github.com/Vineet-Tripathi21/Unmangle#edge-cases-and-the-test-behind-each-claim">See
+  every claim with the test behind it</a></p>
+</section>
+
+</main>
+<footer>
+  <p>Built for Code Olympics Winter 2026, Precision lane. Also a command and a pre-commit hook:
+  <a href="https://github.com/Vineet-Tripathi21/Unmangle#use-it">how to use it</a>.</p>
+</footer>
+<noscript><p class="outcome">This page needs JavaScript. The command-line version does not.</p></noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>
