@@ -1,0 +1,6 @@
+- id: unmangle-check
+  name: Excel damage in CSV files
+  description: Stops a commit when Excel changed values in a CSV that is already committed.
+  entry: unmangle check
+  language: python
+  types: [csv]

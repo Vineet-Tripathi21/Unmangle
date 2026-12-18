@@ -69,7 +69,7 @@ def explain(original: str, saved: str, order: str = "dmy") -> Explanation | None
     if len(original) <= MAX_CONVERTIBLE:
         reading = _read(original, order)
         if reading and reading.shown_by(saved):
-            return Explanation(reading.rule, reading.certain)
+            return Explanation(reading.rule, reading.certain or saved in _ERRORS)
         if reading and reading.rule == "date" and _shows_serial(original, saved, order):
             return Explanation("date-serial")
     if not original.isascii():
@@ -182,9 +182,6 @@ def _read_number(text: str) -> Reading | None:
 def _number(value: Decimal, text: str, rule: str, scientific: bool = False) -> Reading:
     general = _general(value)
     first_save = _scientific(value) if scientific else general
-    # Re-opening a file that says 4.11111E+15 shows it as 4.11E+15: each save loses more digits.
-    # The full 15-digit value appears if someone picks the "Number" format to "repair" it.
-    visible = {value, Decimal(first_save), Decimal(_scientific(value)), _rescientific(general)}
 
     def shown_by(saved: str) -> bool:
         # If Excel would have left the text alone, then whoever changed it was not Excel.
@@ -195,7 +192,13 @@ def _number(value: Decimal, text: str, rule: str, scientific: bool = False) -> R
             return False
         if shown[3] is None and _has_padding(saved) and Decimal(general) == value:
             return False  # 007.5 -> 7.500: nothing was lost, so this format was chosen by a person
-        return Decimal(saved) in visible
+        shown_value = Decimal(saved)
+        if shown_value == Decimal(first_save):
+            return True
+        # Re-opening a file that says 4.11111E+15 shows it as 4.11E+15: each save loses digits.
+        # All 15 digits appear if someone picks the "Number" format to "repair" the cell.
+        later = value, Decimal(general), Decimal(_scientific(value)), _rescientific(general)
+        return shown_value in later
 
     key = _scientific(Decimal(general)) if _is_scientific(first_save) else general
     return Reading(rule, ("number", key), shown_by)
@@ -445,6 +448,11 @@ def _shows_serial(original: str, saved: str, order: str) -> bool:
         recent = 2000 <= shown.year <= date.today().year + 1
         return recent and (shown.day, shown.month) == (value.day, value.month)
     return shown == date(value.year, value.month, value.day or 1)
+
+
+def looks_like_date(text: str) -> bool:
+    """Could Excel read this as a date in any region?"""
+    return len(text) <= MAX_CONVERTIBLE and _date_key(text) is not None
 
 
 def _date_key(text: str) -> Reading | None:

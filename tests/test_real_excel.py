@@ -4,6 +4,7 @@ The expected side of every test here was written by Excel, not by Unmangle.
 """
 
 import csv
+import io
 from pathlib import Path
 
 import pytest
@@ -16,7 +17,7 @@ FIXTURES = Path(__file__).parent / "fixtures/real_excel"
 def read(name: str) -> dict[str, str]:
     data = (FIXTURES / name).read_bytes()
     text = decode_cp1252(data) if ".ansi." in name else data.decode("utf-8-sig")
-    return dict(csv.reader(text.splitlines(keepends=True)))
+    return dict(csv.reader(io.StringIO(text, newline="")))
 
 
 SAVES = [
@@ -28,7 +29,7 @@ SAVES = [
 ]
 
 # Excel did change these, and Unmangle does not claim to know why. See "Not handled" in the README.
-NOT_HANDLED = {"12:60", "-1:30", "=1=1", "0 1/2"}
+NOT_HANDLED = {"12:60", "0 1/2"}
 
 
 def changed_cells():

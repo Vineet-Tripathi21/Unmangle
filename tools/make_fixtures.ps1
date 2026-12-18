@@ -38,7 +38,7 @@ try {
             param($sheet)
             $sheet.UsedRange.Sort($sheet.Range('B1'), 1, [Type]::Missing, [Type]::Missing, 1,
                 [Type]::Missing, 1, 1)
-            $sheet.Range('G3').Value2 = 'Pune'
+            $sheet.Range('G3').Value2 = 'Kochi'
             $sheet.Range('I5').Value2 = 77
             $sheet.Rows.Item(8).Delete()
             $next = $sheet.UsedRange.Rows.Count + 1
