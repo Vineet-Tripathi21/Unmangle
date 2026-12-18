@@ -20,8 +20,8 @@ cell by cell, **what Excel did** and **what you did**. It undoes the first and k
 ## Try it
 
 ```
-git clone https://github.com/Vineet-Tripathi21/unmangle
-cd unmangle
+git clone https://github.com/Vineet-Tripathi21/Unmangle
+cd Unmangle
 python -m pip install .
 unmangle examples/students.csv examples/students_after_excel.csv --html report.html
 ```
@@ -73,7 +73,7 @@ Exit codes: `0` done · `1` done, but something needs your decision · `2` bad i
 As a [pre-commit](https://pre-commit.com) hook, it stops damaged CSV files before they are committed:
 
 ```yaml
-- repo: https://github.com/Vineet-Tripathi21/unmangle
+- repo: https://github.com/Vineet-Tripathi21/Unmangle
   rev: main
   hooks: [{ id: unmangle-check }]
 ```
