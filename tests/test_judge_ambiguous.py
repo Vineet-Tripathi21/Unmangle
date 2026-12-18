@@ -109,3 +109,9 @@ def test_header_deleted():
 def test_key_needs_column_names(rejects):
     files = {"a.csv": "007,x\n003,y\n", "b.csv": "3,y\n7,x\n"}
     rejects(files, "a.csv", "b.csv", "--key", "x", because="no column names")
+
+
+def test_a_long_list_of_possible_originals_is_shortened():
+    rows = "".join(f"99999900000{i},x\n" for i in range(5))
+    result = fix(f"id,n\n{rows}1,a\n", "id,n\n1,a\n" + "9.99999E+11,x\n" * 5)
+    assert result.decisions[0].reason.endswith("999999000000, 999999000001, 999999000002 or 2 more.")

@@ -264,7 +264,9 @@ class _Merge:
         group = id(candidates), source
         if group not in self.distinct:
             values = {_cell(self.original.rows[c], source) for c in candidates}
-            examples = ", ".join(sorted(values)[:3]) + (", ..." if len(values) > 3 else "")
+            examples = ", ".join(sorted(values)[:3])
+            if len(values) > 3:
+                examples += f" or {len(values) - 3:,} more"
             reason = f"Excel made {len(candidates)} rows look alike. This could be: {examples}."
             self.distinct[group] = values, reason
         return self.distinct[group]

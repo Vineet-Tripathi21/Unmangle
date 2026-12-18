@@ -138,3 +138,21 @@ def test_empty_cells_at_the_end_are_dropped_only_if_excel_added_them():
     assert fix("id,n,m\n01,x,\n02,y\n", "id,n,m\n1,x,\n2,y,\n").data == (
         b"id,n,m\n01,x,\n02,y\n"
     )
+
+
+def test_a_column_with_repeated_values_is_not_used_as_the_key():
+    original = "team,id,n\nred,01,a\nred,02,b\nblue,03,c\n"
+    result = fix(original, "team,id,n\nblue,2,new\nred,1,a\nred,3,other\n")
+    assert [row[1] for row in result.rows[1:]] == ["02", "01", "03"]
+
+
+def test_question_marks_are_normal_where_the_original_has_them():
+    result = fix("id,n\n1,what??\n2,b\n", "id,n\n1,what??\n2,b\n3,why??\n")
+    assert not result.decisions
+    result = fix("id,n\n1,a\n2,b\n", "id,n\n1,a\n2,b\n3,????\n")
+    assert states(result) == {(4, "n"): State.LOST}
+
+
+def test_dates_are_normal_where_the_original_has_them():
+    result = fix("id,d\n1,05-Mar-24\n2,b\n", "id,d\n1,05-Mar-24\n2,b\n3,06-Mar-24\n")
+    assert not result.decisions

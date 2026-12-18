@@ -4,6 +4,8 @@ The RESTORED pairs were seen in real Excel, see test_real_excel.py. The KEPT pai
 misses: the value changed in a way that Excel does not cause.
 """
 
+import calendar
+
 import pytest
 
 from unmangle.excel import explain
@@ -122,3 +124,17 @@ def test_uncheckable_formula_is_never_certain():
 
 def test_cell_cut_at_excels_limit():
     assert explain("x" * 40000, "x" * 32767).rule == "cell-limit"
+
+
+@pytest.mark.parametrize("month", range(1, 13))
+def test_the_last_day_of_every_month(month):
+    last, name = calendar.monthrange(2024, month)[1], calendar.month_abbr[month]
+    assert explain(f"{last}/{month}/2024", f"{last}-{month:02}-2024").rule == "date"
+    assert explain(f"{last}-{month}", f"{last}-{name}").rule == "date"
+    assert explain(f"{last + 1}/{month}/2024", f"{last + 1}-{month:02}-2024") is None
+
+
+@pytest.mark.parametrize("year", [1900, 1904, 2000, 2023, 2024])
+def test_leap_years(year):
+    explained = explain(f"29/2/{year}", f"29-02-{year}") is not None
+    assert explained == calendar.isleap(year)
