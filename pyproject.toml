@@ -1,0 +1,35 @@
+[project]
+name = "unmangle"
+version = "0.1.0"
+description = "Undo the damage Excel did to your CSV, and keep your edits."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+authors = [{ name = "Vineet Tripathi" }]
+keywords = ["csv", "excel", "data-quality", "repair"]
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest>=8", "hypothesis>=6", "pytest-cov>=6"]
+
+[project.scripts]
+unmangle = "unmangle.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "hypothesis>=6", "pytest-cov>=6", "ruff>=0.9"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+# The whole subject is look-alike characters (mojibake, rupee signs), so they are deliberate here.
+ignore = ["RUF001", "RUF002", "RUF003"]
