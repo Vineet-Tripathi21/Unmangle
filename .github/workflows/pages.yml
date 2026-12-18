@@ -8,11 +8,8 @@ permissions:
   id-token: write
 concurrency: pages
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -23,5 +20,12 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
+  publish:  # a job of its own: in the same job, GitHub sometimes cannot find the upload yet
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - id: deploy
         uses: actions/deploy-pages@v5
