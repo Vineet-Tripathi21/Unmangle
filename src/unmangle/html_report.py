@@ -132,10 +132,11 @@ def _highlight(original: str | None, saved: str) -> tuple[str, str]:
     end = 0
     while end < shortest - start and original[-1 - end] == saved[-1 - end]:
         end += 1
-    return tuple(
-        _cell(text[:start], text[start : len(text) - end], text[len(text) - end :])
-        for text in (original, saved)
-    )
+
+    def marked(text: str) -> str:
+        return _cell(text[:start], text[start : len(text) - end], text[len(text) - end :])
+
+    return marked(original), marked(saved)
 
 
 def _cell(before: str, changed: str, after: str) -> str:

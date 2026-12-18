@@ -10,7 +10,8 @@ from pathlib import Path
 import pytest
 
 from unmangle.csvfile import parse_table
-from unmangle.excel import decode_cp1252, explain, match_key
+from unmangle.encoding import decode_cp1252
+from unmangle.excel import explain, match_key
 from unmangle.repair import State, repair
 
 FIXTURES = Path(__file__).parent / "fixtures/real_excel"

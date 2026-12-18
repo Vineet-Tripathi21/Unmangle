@@ -16,7 +16,13 @@ test = ["pytest>=8", "hypothesis>=6", "pytest-cov>=6"]
 unmangle = "unmangle.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "hypothesis>=6", "pytest-cov>=6", "ruff>=0.9"]
+dev = [
+    "pytest>=8",
+    "hypothesis>=6",
+    "pytest-cov>=6",
+    "ruff>=0.9",
+    "mypy>=2.5.0",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -26,6 +32,10 @@ build-backend = "hatchling.build"
 testpaths = ["tests"]
 addopts = "-q"
 pythonpath = ["tests"]
+
+[tool.mypy]
+strict = true
+files = ["src"]
 
 [tool.ruff]
 line-length = 100

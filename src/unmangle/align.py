@@ -44,8 +44,9 @@ def pair_columns(original: list[str], edited: list[str]) -> Columns:
     pairs: list[int | None] = [None] * len(edited)
     warnings = []
     free = dict.fromkeys(range(len(original)))
-    for same in (lambda name: ("exact", name), match_key):  # a header can be damaged too
-        wanted, offered = defaultdict(list), defaultdict(list)
+    for same in (str, match_key):  # a header can be damaged too
+        wanted: dict[Hashable, list[int]] = defaultdict(list)
+        offered: dict[Hashable, list[int]] = defaultdict(list)
         for column in free:
             offered[same(original[column])].append(column)
         for column, name in enumerate(edited):

@@ -6,14 +6,15 @@ invented, and whatever is not certain is left alone and reported.
 
 import re
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
 from unmangle.align import Columns, Rows, pair_columns, pair_rows
 from unmangle.csvfile import Format, Table, render
+from unmangle.dates import looks_like_date
 from unmangle.errors import UnmangleError
-from unmangle.excel import DATE_ORDERS, Explanation, explain, looks_like_date
+from unmangle.excel import DATE_ORDERS, Explanation, explain
 
 EXCEL_MAX_ROWS = 1_048_576
 _ORDER_NAMES = {"dmy": "day-month", "mdy": "month-day", "ymd": "year-month-day"}
@@ -99,7 +100,9 @@ def _cell(row: list[str], column: int) -> str:
     return row[column] if column < len(row) else ""
 
 
-def _changed_dates(original: Table, edited: Table, rows: Rows, pairs: list[tuple[int, int]]):
+def _changed_dates(
+    original: Table, edited: Table, rows: Rows, pairs: list[tuple[int, int]]
+) -> Iterator[tuple[str, str]]:
     for saved_row, candidates in zip(edited.rows[1:], rows.candidates, strict=True):
         if len(candidates) == 1:
             original_row = original.rows[candidates[0]]
@@ -117,7 +120,7 @@ class _DateOrder:
     is_certain: bool = True
 
     @classmethod
-    def choose(cls, requested: str, changes) -> "_DateOrder":
+    def choose(cls, requested: str, changes: Iterable[tuple[str, str]]) -> "_DateOrder":
         if requested != "auto":
             return cls(requested)
         votes: Counter[str] = Counter()
@@ -199,7 +202,9 @@ class _Merge:
     ) -> Decision | None:
         """What to say about one cell, or None if there is nothing to say."""
 
-        def decision(state: State, rule: str, reason: str, original: str | None = None):
+        def decision(
+            state: State, rule: str, reason: str, original: str | None = None
+        ) -> Decision:
             result = original if state is State.RESTORED and original is not None else saved
             name = _cell(self.edited.header, column)
             return Decision(number, column, name, original, saved, result, state, rule, reason)

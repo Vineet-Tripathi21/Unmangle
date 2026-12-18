@@ -10,8 +10,8 @@ from dataclasses import dataclass, field
 from itertools import islice
 from pathlib import Path
 
+from unmangle.encoding import decode_cp1252, encode_cp1252
 from unmangle.errors import UnmangleError
-from unmangle.excel import decode_cp1252, encode_cp1252
 
 _DELIMITERS = ",;\t|"
 _NOT_CSV = {
@@ -166,8 +166,12 @@ def _quotes_all(rows: list[list[str]], raw: list[str], delimiter: str) -> bool:
 
 def _render_row(row: list[str], delimiter: str, quote_all: bool) -> str:
     out = io.StringIO()
-    quoting = csv.QUOTE_ALL if quote_all else csv.QUOTE_MINIMAL
-    csv.writer(out, delimiter=delimiter, quoting=quoting, lineterminator="").writerow(row)
+    csv.writer(
+        out,
+        delimiter=delimiter,
+        quoting=csv.QUOTE_ALL if quote_all else csv.QUOTE_MINIMAL,
+        lineterminator="",
+    ).writerow(row)
     return out.getvalue()
 
 

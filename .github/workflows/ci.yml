@@ -24,3 +24,4 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: uv run pytest
       - run: uv run ruff check
+      - run: uv run mypy
