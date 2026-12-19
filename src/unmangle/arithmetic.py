@@ -5,7 +5,8 @@ This is a tiny recursive-descent parser, never eval(): the text comes from an un
 
 import re
 
-MAX_LENGTH = 255  # also bounds the recursion depth
+MAX_LENGTH = 255
+MAX_NESTING = 64  # each bracket costs five Python calls, and Python allows about a thousand
 _TOKEN = re.compile(r"\s*(?:([0-9]+\.?[0-9]*(?:[eE][+-]?[0-9]+)?|\.[0-9]+)|([-+*/^()%]))")
 
 
@@ -28,6 +29,8 @@ def _tokenise(text: str) -> list[str]:
             raise NotArithmetic(text[position:])
         tokens.append(match[1] or match[2])
         position = match.end()
+    if tokens.count("(") > MAX_NESTING:
+        raise NotArithmetic("too many brackets")
     return tokens
 
 

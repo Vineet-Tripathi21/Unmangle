@@ -39,3 +39,11 @@ def test_rows_of_different_lengths():
 
 def test_mixed_line_endings():
     assert fix("id,n\r\n007,x\n008,y\r\n", "id,n\n7,x\n8,y\n").data == b"id,n\r\n007,x\n008,y\r\n"
+
+
+@pytest.mark.parametrize("brackets", [100, 198, 250])
+def test_a_cell_full_of_brackets_is_a_question_not_a_crash(run, brackets):
+    files = {"a.csv": f"id,n\n01,={'(' * brackets}1\n02,b\n", "b.csv": "id,n\n1,7\n2,b\n"}
+    status, out, _ = run(files, "a.csv", "b.csv")
+    assert status == 1
+    assert "1 item for you to check" in out

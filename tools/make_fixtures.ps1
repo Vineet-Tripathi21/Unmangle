@@ -32,9 +32,16 @@ try {
     # A second open-and-save: scientific notation loses more digits each time.
     Save-Roundtrip 'values_bom.utf8.csv' 'values_bom.utf8.twice.csv' $CsvUtf8
 
-    Save-Roundtrip 'random.csv' 'random.ansi.csv' $CsvAnsi
-    Save-Roundtrip 'random.csv' 'random.utf8.csv' $CsvUtf8
-    Save-Roundtrip 'random.utf8.csv' 'random.utf8.twice.csv' $CsvUtf8
+    # Values picked later, in a hunt for conversions that Unmangle did not know.
+    Save-Roundtrip 'hunted.csv' 'hunted.ansi.csv' $CsvAnsi
+    Save-Roundtrip 'hunted.csv' 'hunted.utf8.csv' $CsvUtf8
+    Save-Roundtrip 'hunted.utf8.csv' 'hunted.utf8.twice.csv' $CsvUtf8
+
+    foreach ($name in 'random', 'random_hard') {
+        Save-Roundtrip "$name.csv" "$name.ansi.csv" $CsvAnsi
+        Save-Roundtrip "$name.csv" "$name.utf8.csv" $CsvUtf8
+        Save-Roundtrip "$name.utf8.csv" "$name.utf8.twice.csv" $CsvUtf8
+    }
 
     if (Test-Path (Join-Path $dir 'students.csv')) {
         # What people really do: sort by name, change two cells, delete a row, add a row.
@@ -57,6 +64,19 @@ try {
             $sheet.Columns.Item(4).NumberFormat = '0'
             $sheet.Columns.Item(5).NumberFormat = '0'
             $sheet.Columns.Item(6).NumberFormat = 'General'
+        }
+    }
+
+    # Whole sheets from tools/make_sheets.py. The steps were drawn at random, so nobody chose them.
+    foreach ($plan in (Get-Content (Join-Path $dir 'sheets/plans.json') -Raw -Encoding UTF8 | ConvertFrom-Json)) {
+        Save-Roundtrip "sheets/$($plan.name).csv" "sheets/$($plan.name).edited.csv" $CsvUtf8 {
+            param($sheet)
+            foreach ($edit in $plan.edits) { $sheet.Cells.Item($edit.row, $edit.column).FormulaLocal = $edit.value }
+            foreach ($row in ($plan.deleted | Sort-Object -Descending)) { $sheet.Rows.Item($row).Delete() }
+            if ($plan.sort) {
+                $sheet.UsedRange.Sort($sheet.Cells.Item(1, $plan.sort), $(if ($plan.descending) { 2 } else { 1 }),
+                    [Type]::Missing, [Type]::Missing, 1, [Type]::Missing, 1, 1)
+            }
         }
     }
 

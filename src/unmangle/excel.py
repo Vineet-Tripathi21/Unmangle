@@ -18,6 +18,7 @@ from unmangle.numeric import (
     amount_key,
     number_reading,
     parse_money,
+    read_fraction,
     read_money,
     read_number,
     read_parentheses,
@@ -45,6 +46,7 @@ RULES = {
     "date": "Excel reads this as a date and rewrites it.",
     "date-serial": "Excel read this as a date, then showed the date's internal day number.",
     "time": "Excel reads this as a time and rewrites it.",
+    "fraction": "Excel reads this as a fraction and rewrites it.",
     "formula": "Excel reads this as a formula and saves the result.",
     "mojibake": "Excel read UTF-8 text with the wrong encoding (Windows-1252).",
     "lost-characters": "Excel's plain CSV format cannot hold these characters and writes '?'.",
@@ -63,6 +65,7 @@ class Explanation:
         return RULES[self.rule]
 
 
+@lru_cache(maxsize=1 << 18)  # the same dates, prices and flags come back all the time
 def explain(original: str, saved: str, order: str = "dmy") -> Explanation | None:
     """Return why Excel would have turned `original` into `saved`, or None if it would not."""
     if original == saved:
@@ -165,9 +168,15 @@ def _read_formula(text: str) -> Reading | None:
     return None if exact is None else number_reading(exact, text, "formula")
 
 
+# +A1, -$B$2, +SUM(1,2) and -TRUE are formulas even without an equals sign.
+_SIGNED_FORMULA = re.compile(
+    r"[+-](\$?[a-z]{1,3}\$?[0-9]{1,7}\b|[a-z][a-z0-9.]*\(|(true|false)\b)", re.I
+)
+
+
 def _read_unknown_formula(text: str) -> Reading:
     """References and functions. An Excel error is proof; any other result is only a suspicion."""
-    if text[0] != "=":
+    if text[0] != "=" and not _SIGNED_FORMULA.match(text):
         return Reading("formula", _ERROR_KEY, lambda saved: saved in _ERRORS)
     quoted = re.fullmatch(r'="([^"]*)"', text)
     if quoted:  # ="00123" is the classic trick to protect zeros, until Excel saves the file
@@ -192,6 +201,7 @@ def _read(text: str, order: str, for_key: bool = False) -> Reading | None:
         or read_number(text)
         or (date_key(text) if for_key else read_date(text, order))
         or read_time(text)
+        or read_fraction(text, match_key)
         or read_percent(text)
         or read_thousands(text)
         or read_money(text)

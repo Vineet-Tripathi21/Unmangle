@@ -1,0 +1,9 @@
+﻿note,time,roll,flag,city,phone,name,tag
+late,11:20,00010,false,Agra,09847228983,Kabir Iyer,tag_0x
+late,21:47,02990,true,Agra,09830768453,Priya Khan,tag_1x
+,22:08,00551,false,Agra,09824718063,Tom Das,tag_2x
+see file,13:28,09176,true,Delhi,09823172827,Priya Shah,tag_3x
+late,19:59,04685,true,Pune,09874988471,Arun Nair,tag_4x
+n/a,05:07,06961,false,Agra,09897219815,Lena Nair,tag_5x
+n/a,17:25,06465,true,Pune,09816428737,Priya Sen,tag_6x
+late,02:21,00917,false,Pune,09831926500,Ivan Das,tag_7x

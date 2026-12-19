@@ -33,4 +33,10 @@ def test_overflow_is_an_error_not_a_hang(text):
 
 
 def test_deep_nesting_does_not_exhaust_the_stack():
-    assert evaluate("(" * 120 + "1" + ")" * 120) == 1
+    assert evaluate("(" * 64 + "1" + ")" * 64) == 1
+
+
+@pytest.mark.parametrize("text", ["(" * 65 + "1" + ")" * 65, "(" * 254, "-" * 100 + "(" * 150])
+def test_too_many_brackets_are_refused_before_python_gives_up(text):
+    with pytest.raises(NotArithmetic):
+        evaluate(text)

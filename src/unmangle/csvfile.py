@@ -3,7 +3,6 @@
 import csv
 import io
 import os
-import tempfile
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -195,10 +194,9 @@ def render(rows: list[list[str]], raw: list[str | None], layout: Format) -> byte
 
 def write_atomically(path: Path, data: bytes) -> None:
     """Either the whole file appears under its name or nothing does."""
-    temporary = None
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     try:
-        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as file:
-            temporary = Path(file.name)
+        with temporary.open("xb") as file:  # unlike tempfile, this leaves others able to read it
             file.write(data)
             file.flush()
             os.fsync(file.fileno())
@@ -206,5 +204,4 @@ def write_atomically(path: Path, data: bytes) -> None:
     except OSError as error:
         raise UnmangleError(f"{path}: cannot write it ({error.strerror})") from None
     finally:
-        if temporary:
-            temporary.unlink(missing_ok=True)
+        temporary.unlink(missing_ok=True)

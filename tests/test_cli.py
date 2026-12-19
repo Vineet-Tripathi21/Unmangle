@@ -155,3 +155,9 @@ def test_review_shows_both_values(run, monkeypatch):
     assert "row 2, n" in err
     assert "'=SUM(A1)'" in err
     assert "'5'" in err
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no such permissions")
+def test_others_can_read_the_result_as_usual(run, tmp_path):
+    run({"a.csv": "id\n01\n02\n", "b.csv": "id\n1\n2\n"}, "a.csv", "b.csv")
+    assert (tmp_path / "b.fixed.csv").stat().st_mode == (tmp_path / "b.csv").stat().st_mode

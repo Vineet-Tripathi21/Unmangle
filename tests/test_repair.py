@@ -135,9 +135,7 @@ def test_a_row_replaced_in_place_is_paired_by_position():
 
 
 def test_empty_cells_at_the_end_are_dropped_only_if_excel_added_them():
-    assert fix("id,n,m\n01,x,\n02,y\n", "id,n,m\n1,x,\n2,y,\n").data == (
-        b"id,n,m\n01,x,\n02,y\n"
-    )
+    assert fix("id,n,m\n01,x,\n02,y\n", "id,n,m\n1,x,\n2,y,\n").data == (b"id,n,m\n01,x,\n02,y\n")
 
 
 def test_a_column_with_repeated_values_is_not_used_as_the_key():
@@ -187,3 +185,25 @@ def test_columns_that_mix_styles_raise_no_questions():
     result = fix(original, "id,day,ok\n1,05-03-2024,FALSE\n2,11-02-2024,TRUE\n")
     assert states(result)[2, "day"] is State.EDIT
     assert states(result)[2, "ok"] is State.EDIT
+
+
+def test_long_numbers_come_with_a_word_about_hidden_edits():
+    """123456999999 typed over 123456789012 is saved as 1.23457E+11 too: nobody can tell."""
+    result = fix("id,n\n123456789012,a\n998877665544,b\n", "id,n\n1.23457E+11,a\n9.98878E+11,b\n")
+    assert result.rows[1][0] == "123456789012"
+    assert not result.needs_review
+    assert any(
+        "2 long numbers" in note and "type that change again" in note for note in result.notes
+    )
+    assert fix("id,n\n01,a\n02,b\n", "id,n\n1,a\n2,b\n").notes == []
+
+
+def test_a_whole_column_changed_for_no_known_reason_is_reported():
+    names = [f"n{i}" for i in range(10)]
+    original = "name,v\n" + "".join(f"{n},a{i}\n" for i, n in enumerate(names))
+    every, few = (
+        "name,v\n" + "".join(f"{n},{'b' if i < count else 'a'}{i}\n" for i, n in enumerate(names))
+        for count in (10, 4)
+    )
+    assert "Nearly every value in column 'v'" in fix(original, every).warnings[0]
+    assert fix(original, few).warnings == []

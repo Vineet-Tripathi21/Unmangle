@@ -56,6 +56,26 @@ RESTORED = [
     ("formula", "=1/0", "#DIV/0!"),
     ("formula", "-foo", "#NAME?"),
     ("formula", '="00123"', "00123"),
+    ("time", "5 PM", "5:00 PM"),
+    ("time", "0 a", "12:00 AM"),
+    ("time", "2:", "02:00"),
+    ("time", "3:60", "0.166666667"),  # four hours, as a part of a day
+    ("time", "61:30.5", "01:30.5"),
+    ("time", "22:26.85", "22:26.8"),  # rounded down, unlike most halves
+    ("time", "56:49.98", "56:50.0"),
+    ("time", "32:61.39", "33:01.4"),
+    ("date", "30   Dec 1904", "30-Dec-04"),
+    ("date", "1 - 2", "01-Feb"),
+    ("date", "12May24", "12-May-24"),
+    ("date", "12/1900", "Dec-00"),
+    ("percent", "1,000%", "1000%"),
+    ("percent", "(5%)", "-5%"),
+    ("percent", "%5.5", "5.50%"),
+    ("thousands", "1,0000", "10,000"),
+    ("currency", "5.5€", "5.50 €"),
+    ("fraction", "0 3/4", " 3/4"),
+    ("fraction", "0 10/16", "  5/8 "),
+    ("fraction", "0 5/4", "1 1/4"),
     ("mojibake", "José", "JosÃ©"),
     ("lost-characters", "नमस्ते", "??????"),
     ("lost-characters", "😀", "??"),
@@ -88,6 +108,22 @@ KEPT = [
     ("31-4", "31-Apr"),  # no such day, so Excel leaves 31-4 alone
     ("29/2/2023", "29-02-2023"),
     ("13:00 pm", "1:00 PM"),
+    ("5 PM", "6:00 PM"),
+    ("5PM", "5:00 PM"),  # without the blank Excel leaves it alone
+    ("12:00AM", "12:00 AM"),
+    ("24:60", "1.041666667"),
+    ("22:26.85", "22:27.0"),
+    ("12:30:45.5", "00:00.0"),
+    ("12/1900", "Dec-01"),
+    ("1,00", "100"),
+    ("0,100", "100"),
+    ("1,000%", "1000.00%"),
+    ("€5", "5 €"),
+    ("5£", "5 £"),
+    ("0 3/4", " 1/4"),
+    ("1 1/2", "1 2/4"),
+    ("1 1/2", "1  1/2"),
+    ("1-0", "Jan-00"),
     ("1-2", "32874"),  # 1 January 1990: the right kind of number, the wrong day
     ("1.2.3", "01-02-2003"),
     ("00123", ""),
@@ -137,4 +173,4 @@ def test_the_last_day_of_every_month(month):
 @pytest.mark.parametrize("year", [1900, 1904, 2000, 2023, 2024])
 def test_leap_years(year):
     explained = explain(f"29/2/{year}", f"29-02-{year}") is not None
-    assert explained == calendar.isleap(year)
+    assert explained == (calendar.isleap(year) or year == 1900)  # Excel gets 1900 wrong

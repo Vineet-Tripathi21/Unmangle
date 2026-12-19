@@ -1,7 +1,10 @@
 """Numbers, percentages and money, as Excel reads and shows them."""
 
+import math
 import re
+from collections.abc import Callable, Hashable
 from decimal import ROUND_HALF_UP, Decimal
+from fractions import Fraction
 from functools import lru_cache
 
 from unmangle.encoding import lose_characters
@@ -10,11 +13,17 @@ from unmangle.reading import Reading
 _NUMBER = re.compile(r" *([+-]?)([0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE]([+-]?[0-9]+))? *")
 # Amounts have at most 20 whole digits here: nobody owns more, and Decimal rounds no further.
 _PLAIN = r"[0-9]{1,20}(?:\.[0-9]*)?"
-_GROUPED = r"(?=[0-9,]{1,26}(?:[^0-9,]|$))[0-9]+(?:,[0-9]+)*,[0-9]{3}(?:\.[0-9]*)?"
-_PERCENT = re.compile(rf" *([+-]?{_PLAIN}) *% *")
+# 1,0000 counts as grouped, but 1,00 and 0,100 do not.
+_GROUPED = r"(?=[0-9,]{1,26}(?:[^0-9,]|$))0*[1-9][0-9]*(?:,[0-9]+)*,[0-9]{3,}(?:\.[0-9]*)?"
+_AMOUNT = rf"{_GROUPED}|{_PLAIN}"
+_PERCENT = re.compile(rf" *([+-]?)(?:({_AMOUNT}) *%|% *([+-]?)({_AMOUNT})) *")
+_PERCENT_IN_PARENTHESES = re.compile(rf" *\(({_AMOUNT})%\) *| *\(%({_AMOUNT})\) *")
 _THOUSANDS = re.compile(rf" *([+-]?{_GROUPED}) *")
-_PARENTHESES = re.compile(rf" *\(({_GROUPED}|{_PLAIN})\) *")
-_MONEY = re.compile(rf" *(-?)([₹€£$¥?]) *(-?)({_GROUPED}|{_PLAIN}) *")
+_PARENTHESES = re.compile(rf" *\(({_AMOUNT})\) *")
+_MONEY = re.compile(rf" *(-?)([₹€£$¥?]) *(-?)({_AMOUNT}) *")
+_EURO_AFTER = re.compile(rf" *(-?(?:{_AMOUNT})) *€ *")  # no other symbol works after the amount
+_FRACTION = re.compile(r" *(-?)([0-9]{1,9}) {1,2}([0-9]{1,3})/([0-9]{1,3}) *")
+_SHOWN_FRACTION = re.compile(r"(-?)([0-9]*) +([0-9]+)/([0-9]+) *")
 
 
 @lru_cache(maxsize=1 << 18)  # pairing the rows and explaining a cell both read it
@@ -146,15 +155,24 @@ def _same_amount(a: str, b: str) -> bool:
     return Decimal(b.replace(",", "")) == value and ("." in b) == ("." in a.rstrip("."))
 
 
-def read_percent(text: str) -> Reading | None:
+def _percentage(text: str) -> str | None:
+    """The signed amount of 5%, %5, -%5 or (5%)."""
+    if match := _PERCENT_IN_PARENTHESES.fullmatch(text):
+        return "-" + (match[1] or match[2])
     match = _PERCENT.fullmatch(text)
-    if not match:
+    if not match or (match[1] and match[3]):
         return None
-    amount = match[1]
+    return match[1] + (match[2] or match[3] + match[4])
+
+
+def read_percent(text: str) -> Reading | None:
+    amount = _percentage(text)
+    if amount is None:
+        return None
 
     def shown_by(saved: str) -> bool:
-        shown = _PERCENT.fullmatch(saved)
-        return shown is not None and _same_amount(amount, shown[1])
+        shown = _percentage(saved) if saved.endswith("%") and "," not in saved else None
+        return shown is not None and _same_amount(amount, shown)
 
     return Reading("percent", ("percent", _two_decimals(amount)), shown_by)
 
@@ -188,7 +206,9 @@ def amount_key(amount: str) -> tuple[str, str]:
 
 
 def parse_money(text: str) -> tuple[str, str] | None:
-    """The symbol and the signed amount: -₹500 and ₹ -500 are the same."""
+    """The symbol and the signed amount: -₹500 and ₹ -500 are the same, 5€ and €5 are not."""
+    if after := _EURO_AFTER.fullmatch(text):
+        return " €", after[1]
     match = _MONEY.fullmatch(text)
     if not match or (match[1] and match[3]):
         return None
@@ -207,3 +227,39 @@ def read_money(text: str) -> Reading | None:
         return shown is not None and shown[0] in symbols and _same_amount(amount, shown[1])
 
     return Reading("currency", amount_key(amount), shown_by)
+
+
+def read_fraction(text: str, key_of_text: Callable[[str], Hashable]) -> Reading | None:
+    """Excel reads 0 3/4 as 0.75 and shows " 3/4", lined up with blanks and in lowest terms."""
+    match = _FRACTION.fullmatch(text)
+    if not match or not int(match[4]):
+        return None
+    value = int(match[2]) + Fraction(int(match[3]), int(match[4]))
+    if match[1]:
+        value = -value
+    whole, rest = divmod(abs(value), 1)
+    number = _general(Decimal(value.numerator) / value.denominator)
+    half_negative = bool(match[1]) and not whole  # "- 1/2" is a formula to Excel next time
+
+    left_alone = text.replace("  ", " ") == f"{match[1]}{whole} {rest}" and rest.denominator < 10
+
+    def shown_by(saved: str) -> bool:
+        if left_alone and whole:
+            return False
+        if not rest:  # 1 4/4 is shown as "2    ", and as 2 after another save
+            return saved.strip(" ") == str(value)
+        if half_negative and saved == number:
+            return True
+        shown = _SHOWN_FRACTION.fullmatch(saved)
+        if not shown or not int(shown[4]) or math.gcd(int(shown[3]), int(shown[4])) > 1:
+            return False
+        amount = int(shown[2] or 0) + Fraction(int(shown[3]), int(shown[4]))
+        return (-amount if shown[1] else amount) == value
+
+    # What is left of 0 3/4 looks like the date 3/4, and shares its key.
+    key: Hashable = ("fraction", match[1], whole, rest)
+    if not rest or half_negative:
+        key = key_of_text(number)
+    elif not whole:
+        key = key_of_text(str(rest))
+    return Reading("fraction", key, shown_by)

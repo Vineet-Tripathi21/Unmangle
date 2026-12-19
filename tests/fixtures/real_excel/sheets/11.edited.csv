@@ -1,0 +1,9 @@
+﻿flag,size,opens,note,serial_id,date,city,id12,tag
+FALSE,Feb-26,7:00 AM,,5.0012E+11,06-05-2024,Delhi,5.00181E+11,tag_7x
+TRUE,Dec-25,11:00 AM,see file,5.0012E+11,08-02-2014,Pune,5.00154E+11,tag_6x
+TRUE,May-19,2:00 AM,ok,5.0012E+11,27-04-2024,Agra,5.00178E+11,tag_5x
+TRUE,Jul-28,9:00 PM,late,5.0012E+11,14-07-2011,Goa,5.0015E+11,tag_4x
+TRUE,Oct-26,6:00 AM,see file,5.0012E+11,13-02-2019,Agra,5.00155E+11,tag_3x
+TRUE,Apr-23,8:00 AM,see file,5.0012E+11,16-08-2023,Delhi,5.00124E+11,tag_2x
+FALSE,Apr-20,2:00 AM,n/a,5.0012E+11,06-10-2023,Goa,5.00128E+11,tag_1x
+TRUE,Mar-15,10:00 PM,n/a,5.0012E+11,12-05-2020,Agra,5.00173E+11,tag_0x

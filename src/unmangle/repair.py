@@ -17,6 +17,7 @@ from unmangle.errors import UnmangleError
 from unmangle.excel import DATE_ORDERS, Explanation, explain, hints_at_other_region
 
 EXCEL_MAX_ROWS = 1_048_576
+MANY_EDITS = 5  # a smaller column can easily be rewritten by hand
 _ORDER_NAMES = {"dmy": "day-month", "mdy": "month-day", "ymd": "year-month-day"}
 
 
@@ -216,9 +217,7 @@ class _Merge:
     ) -> Decision | None:
         """What to say about one cell, or None if there is nothing to say."""
 
-        def decision(
-            state: State, rule: str, reason: str, original: str | None = None
-        ) -> Decision:
+        def decision(state: State, rule: str, reason: str, original: str | None = None) -> Decision:
             result = original if state is State.RESTORED and original is not None else saved
             name = _cell(self.edited.header, column) if self.skip else f"column {column + 1}"
             return Decision(number, column, name, original, saved, result, state, rule, reason)
@@ -257,9 +256,7 @@ class _Merge:
         reason = "No known Excel conversion gives this value, so it is yours."
         return decision(State.EDIT, "edit", reason, original)
 
-    def _possible_originals(
-        self, candidates: tuple[int, ...], source: int
-    ) -> tuple[set[str], str]:
+    def _possible_originals(self, candidates: tuple[int, ...], source: int) -> tuple[set[str], str]:
         """Rows that look alike share one tuple object, so a large group is examined only once."""
         group = id(candidates), source
         if group not in self.distinct:
@@ -290,6 +287,13 @@ class _Merge:
             warnings.append(
                 f"Excel can only load {EXCEL_MAX_ROWS:,} rows, so the last {missing:,} rows of the"
                 " original are missing from the edited file. Unmangle does not add them back."
+            )
+        warnings += self._unknown_changes()
+        hidden = sum(_hides_an_edit(d) for d in self.decisions)
+        if hidden:
+            notes.append(
+                f"Excel cut the digits of {hidden:,} long numbers, and they are back as they were."
+                " If you had changed one of them yourself, type that change again."
             )
         if not self.skip:
             notes.append("The first row looks like data, so columns were paired by position.")
@@ -325,12 +329,32 @@ class _Merge:
             notes=notes,
         )
 
+    def _unknown_changes(self) -> Iterator[str]:
+        """People edit some cells. If nearly a whole column changed, we may not know the cause."""
+        edits = Counter(d.column for d in self.decisions if d.state is State.EDIT)
+        for column, count in edits.items():
+            if count >= max(MANY_EDITS, 0.8 * len(self.edited.rows)):
+                example = next(d for d in self.decisions if d.column == column)
+                yield (
+                    f"Nearly every value in column {example.column_name!r} changed, for example"
+                    f" {example.original!r} to {example.saved!r}. Unmangle knows no reason, so"
+                    " check that you did this."
+                )
 
     def _looks_swapped(self) -> bool:
         if any(d.state is State.RESTORED for d in self.decisions):
             return False
         pairs = [(d.original, d.saved) for d in self.decisions if d.original is not None]
         return bool(pairs) and all(explain(b, a, self.order.order) for a, b in pairs)
+
+
+def _hides_an_edit(decision: Decision) -> bool:
+    """1.23457E+11 stands for many numbers, so a new one that starts the same looks untouched."""
+    return (
+        decision.state is State.RESTORED
+        and decision.rule in ("long-number", "leading-zeros", "plus-sign")
+        and _SCIENTIFIC.fullmatch(decision.saved) is not None
+    )
 
 
 def _match_length(row: list[str], source: list[str]) -> list[str]:
