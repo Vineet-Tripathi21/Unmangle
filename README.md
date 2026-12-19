@@ -2,8 +2,14 @@
 
 **Undo the damage Excel did to your CSV, and keep your edits.**
 
-**[Try it in your browser](https://vineet-tripathi21.github.io/Unmangle/)** (nothing to install, and your
-files stay on your computer)
+Excel changes a CSV when you open and save it: `00123` becomes `123`, `MARCH1` becomes `Mar-01`, long IDs
+lose their digits. Give Unmangle the file you had and the file Excel saved. It puts back what Excel
+changed, keeps what you changed, and asks when it cannot tell.
+
+- **[Try it in your browser](https://vineet-tripathi21.github.io/Unmangle/)**: nothing to install, and your
+  files stay on your computer
+- **[Watch the video](https://drive.google.com/file/d/1JvuJDMaO__UrHOuRUoIFdI6R3OiJUr35/view)** (1:40)
+- **[Run it yourself](#try-it-on-the-command-line)**, or [run the tests](#run-the-tests): one command each
 
 Code Olympics Winter 2026 · Lane: **Precision** · Python 3.11+, no runtime dependencies
 
@@ -47,6 +53,18 @@ The common advice is to import the original again, which loses the edits. Other 
 [detect](https://pypi.org/project/uncorrupt/) it afterwards. I found none that brings the values back and
 keeps the edits.
 
+## For judges: where to look
+
+| Criterion | What there is | Where to check it |
+|---|---|---|
+| **Functionality** | Repairs files on the web page, on the command line and in git. Bad input gets a message and exit code 2, and nothing is written | The [page](https://vineet-tripathi21.github.io/Unmangle/), or the commands below |
+| **Precision** | Tests against files that a real Excel saved, and one test file for each kind of input you may try: empty, malformed, huge, ambiguous | `uv run pytest`, `tests/test_judge_*.py`, and the [claims with their tests](#edge-cases-and-the-test-behind-each-claim) |
+| **Code quality** | Small modules with one job each, strict types, no runtime dependencies, checked on Windows and Linux with Python 3.11 to 3.14 | [How it works](#how-it-works), then `src/unmangle/repair.py` |
+| **Innovation** | Works out who made each change, Excel or you, instead of preventing or only detecting the damage | [Why it is harder than it looks](#why-it-is-harder-than-it-looks) |
+
+It is not perfect: [what it does not handle](#not-handled) is listed too. To try your own input you need two
+files, an original and a changed copy. Without Excel at hand, start from the pair in `examples/trap`.
+
 ## Try it on the command line
 
 ```
@@ -63,7 +81,9 @@ one. Unmangle reports:
 Restored 254 damaged cells, kept 2 edits, 2 items for you to check, 1 cell lost by Excel.
 ```
 
-The repaired file is `examples/students_after_excel.fixed.csv`. Open `report.html` for the full list.
+The repaired file is `examples/students_after_excel.fixed.csv`. Open `report.html` for the full list. The
+exit code is `1`, because three cells need a person. To run it again, add `--force`: Unmangle does not
+replace files unasked.
 
 With [uv](https://docs.astral.sh/uv/) there is nothing to install: `uv run unmangle ...`
 
@@ -188,6 +208,7 @@ The ones that matter most. `tests/test_readme.py` fails if a test named here doe
   published examples (`test_us_dates`). Decimal commas (`1,50`) and month
   names in other languages (`01. Mai`) are recognised, but only as a question, because there was no
   such Excel to verify them on.
+- **Very large files are slow.** 100,000 rows take about 6 seconds and 600 MB of memory on my laptop.
 - **Other programs.** Google Sheets, LibreOffice and `.xlsx` files are out of scope.
 
 ## How it works
@@ -233,6 +254,8 @@ Unmangle was a combined effort between me and Claude Code (Claude Opus 5.5). I c
 lane, set the direction, decided which features went in or stayed out, and kept sending it back to be
 judged and fixed. Claude helped with the research and design, and did the coding, testing and writing with
 me. What Excel does was not taken from the AI's memory: it was measured on my own copy of Excel.
+The voice in the video is AI-generated too (ElevenLabs), and its screens are real screenshots, not one
+continuous recording.
 
 ## Licence
 
