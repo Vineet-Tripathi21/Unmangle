@@ -14,16 +14,25 @@ ROOT = Path(__file__).parent.parent
 STATIC = ("index.html", "style.css", "app.js", "worker.js", "icon.svg")
 
 
+def read_fixture(name: str) -> str:
+    return (ROOT / "tests/fixtures/real_excel" / name).read_text(encoding="utf-8-sig")
+
+
 def facts() -> list[tuple[str, str]]:
-    fixture = ROOT / "tests/fixtures/real_excel/values.csv"
-    values = list(csv.reader(io.StringIO(fixture.read_text(encoding="utf-8"), newline="")))[1:]
+    values = [
+        row
+        for name in ("values.csv", "hunted.csv")
+        for row in list(csv.reader(io.StringIO(read_fixture(name), newline="")))[1:]
+    ]
     return [
         (str(len(values)), "tricky values were opened and saved by a real Excel 2021. The tests run"
          " against the files it wrote, so no expected result comes from Unmangle itself."),
-        ("6,000", "random values went through Excel too. It changed more than 3,800 of them, and"
+        ("12,000", "random values went through Excel too. It changed more than 7,800 of them, and"
          " the original file comes back byte for byte."),
-        ("100,000+", "pairs of values are cross-checked: no value may be blamed for the damage of"
+        ("500,000+", "pairs of values are cross-checked: no value may be blamed for the damage of"
          " another."),
+        ("40", "random sheets were sorted, edited and saved by Excel itself. Every cell must come"
+         " out right or be reported."),
         ("0", "values are invented. Every cell of the result is the saved or the original value,"
          " and the tests try random tables to break that rule."),
         ("100,000", "rows, sorted and damaged, are repaired in the test suite as well."),

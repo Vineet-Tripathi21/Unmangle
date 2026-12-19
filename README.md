@@ -39,8 +39,8 @@ These numbers are computed by [web/trap.py](web/trap.py) from a file that a real
    All eight samples above have the ID `5.0012E+11`.
 3. **When is there no answer?** The two blank controls cannot be told apart any more. A tool that guesses
    is right half the time and never tells you which half.
-4. **What does Excel do, exactly?** It is not fully documented, so it was measured: 289 chosen
-   and 6,000 random values, opened and saved by a real Excel 2021. `+1-999-9999999` really does become `-10000997`.
+4. **What does Excel do, exactly?** It is not fully documented, so it was measured: 775 chosen
+   and 12,000 random values, opened and saved by a real Excel 2021. `+1-999-9999999` really does become `-10000997`.
 
 The common advice is to import the original again, which loses the edits. Other tools
 [prevent](https://github.com/pstew/escape_excel) the damage beforehand or
@@ -104,7 +104,7 @@ As a [pre-commit](https://pre-commit.com) hook, it stops damaged CSV files befor
 
 ```yaml
 - repo: https://github.com/Vineet-Tripathi21/Unmangle
-  rev: v0.1.2
+  rev: v0.1.3
   hooks: [{ id: unmangle-check }]
 ```
 
@@ -118,13 +118,14 @@ As a [pre-commit](https://pre-commit.com) hook, it stops damaged CSV files befor
 
 ## Edge cases, and the test behind each claim
 
-The ten that matter most. `tests/test_readme.py` fails if a test named here does not exist.
+The ones that matter most. `tests/test_readme.py` fails if a test named here does not exist.
 
 | Claim | Test |
 |---|---|
 | The obvious repairs fail on the file above, and Unmangle does not | `test_the_obvious_fixes_fail_and_unmangle_does_not` |
-| Every change real Excel made to 289 tricky values is explained, for both CSV formats and a second save (five exceptions, below) | `test_every_real_change_is_explained` |
-| 6,000 random values saved by real Excel, of which it changed more than 3,800, come back byte for byte | `test_6000_random_values_come_back_byte_for_byte` |
+| Every change real Excel made to 775 tricky values is explained, for both CSV formats and a second save (seven exceptions, below) | `test_every_real_change_is_explained` |
+| 12,000 random values saved by real Excel, of which it changed more than 7,800, come back byte for byte | `test_12000_random_values_come_back_byte_for_byte` |
+| 40 random sheets that real Excel edited, sorted and saved: every cell is right or reported | `test_random_sheets_sorted_and_edited_in_real_excel` |
 | Near misses, such as `00123` → `124`, are edits | `test_human_edits_are_not_blamed_on_excel` |
 | Nothing is invented, for random tables | `test_nothing_is_ever_invented` |
 | **Empty:** empty files are refused, a lone header is fine | `test_empty_file_is_refused`, `test_header_only` |
@@ -134,22 +135,25 @@ The ten that matter most. `tests/test_readme.py` fails if a test named here does
 | **Ambiguous:** `1-2` is 1 February or 2 January; the file decides, or you do | `test_region_is_inferred_from_the_dates_themselves`, `test_day_month_and_month_day_in_one_file` |
 
 <details>
-<summary><b>23 more claims and their tests</b></summary>
+<summary><b>26 more claims and their tests</b></summary>
 
 | Claim | Test |
 |---|---|
-| No value is blamed for the damage of another: about 100,000 pairs | `test_no_value_is_blamed_for_the_damage_of_another` |
+| No value is blamed for the damage of another: over 500,000 pairs | `test_no_value_is_blamed_for_the_damage_of_another` |
 | Zeros, long numbers, dates, formulas, times, money, percentages, encodings: one line each | `test_excel_damage_is_recognised` |
 | Sorted, edited, deleted and added rows in a file saved by real Excel | `test_sorting_editing_deleting_and_adding_in_real_excel` |
 | A date column that somebody "fixed" into `36951` comes back | `test_a_column_reformatted_in_excel_comes_back_byte_for_byte` |
 | Damage is undone and edits survive, in any row order | `test_damage_is_undone_and_edits_survive_in_any_row_order` |
 | **Empty:** blank lines, and cells you cleared | `test_blank_lines_and_empty_cells`, `test_cell_cleared_by_a_person_stays_empty` |
+| **Malformed:** a cell with hundreds of brackets is a question, not a crash | `test_a_cell_full_of_brackets_is_a_question_not_a_crash` |
 | **Malformed:** any random bytes | `test_random_bytes_are_refused_politely_or_handled` |
 | **Malformed:** two unrelated files | `test_two_unrelated_files` |
 | **Malformed:** rows of different lengths, mixed line endings | `test_rows_of_different_lengths`, `test_mixed_line_endings` |
 | **Huge:** numbers of up to 400 digits, in every form | `test_numbers_of_any_length_do_not_crash` |
 | **Ambiguous:** damage that looks like an Excel in another language is a question | `test_damage_by_an_excel_in_another_language_is_questioned` |
 | **Ambiguous:** a date you typed, which Excel then rewrote in its own style, is a question | `test_a_newly_typed_date_that_excel_rewrote_is_questioned` |
+| **Ambiguous:** nearly a whole column changed for no reason Unmangle knows | `test_a_whole_column_changed_for_no_known_reason_is_reported` |
+| **Ambiguous:** a new long number may be hidden behind `1.23457E+11`; the report says so | `test_long_numbers_come_with_a_word_about_hidden_edits` |
 | **Ambiguous:** files given in the wrong order | `test_swapped_arguments_are_noticed` |
 | **Ambiguous:** no column names, or a title above them | `test_sorted_file_without_column_names`, `test_title_row_inserted_above_the_header` |
 | **Ambiguous:** repeated column names, identical rows | `test_repeated_column_name_with_one_deleted_is_reported`, `test_identical_rows` |
@@ -168,14 +172,18 @@ The ten that matter most. `tests/test_readme.py` fails if a test named here does
 
 - **It needs the original.** Digits that Excel dropped from a row you *added* are gone. Unmangle flags
   them (`test_added_rows_are_kept_and_their_damage_is_flagged`).
-- **An edit identical to Excel's damage.** If you really meant to change `00123` into `123`, it is
-  restored. Every restored cell is in the report, so you can see it.
+- **An edit that Excel's damage hides.** If you change `123456789012` into `123456999999`, Excel saves
+  `1.23457E+11` for both, so the old number comes back. The same goes for `00123` changed into `123`.
+  Nothing in the files can tell. The report lists every restored cell, and reminds you when long numbers
+  are among them (`test_long_numbers_come_with_a_word_about_hidden_edits`).
 - **The number of decimals you typed.** If you change `2.50` to `3.50`, Excel saves `3.5`. The value is
   yours and correct, so it is kept as it is.
 - **Function results.** `=SUM(A1:A9)` → `45` cannot be verified without Excel, so it becomes a question
   (`test_formula_result_that_cannot_be_verified`).
-- **Five oddities found in testing:** `12:60`, `1:2:60`, `2024-02-01 24:00`, `0 1/2` and `1E-308`. Their
-  saved values are kept and listed as edits (`test_unexplained_changes_are_kept_not_guessed`).
+- **Seven oddities found in testing:** `2024-02-01 24:00`, `1E-308`, `1:30.`, `1:30.5 pm`, and fractions
+  of a hundred: `12 3/100`, `0 99/100`, `1 33/100`. Their saved values are kept and listed as edits
+  (`test_unexplained_changes_are_kept_not_guessed`). There will be more that nobody has found yet, so if
+  nearly a whole column changed for no known reason, Unmangle asks you to look at it.
 - **Other regions.** The real files come from Excel 2021 with Indian settings. US dates follow
   published examples (`test_us_dates`). Decimal commas (`1,50`) and month
   names in other languages (`01. Mai`) are recognised, but only as a question, because there was no
@@ -221,10 +229,10 @@ With `--from-git` you do not even need to keep a copy of the original: the last 
 
 ## How AI tools were used
 
-I built this with Claude Code (Claude Opus 5.5). It helped with the research and wrote most of the code,
-tests and documentation under my direction. I chose the problem and the lane, and set the rules above.
-The Excel behaviour was not taken from the AI's memory: it was measured on my own copy of Excel, and those
-files are the fixtures the tests run against.
+Unmangle was a combined effort between me and Claude Code (Claude Opus 5.5). I chose the problem and the
+lane, set the direction, decided which features went in or stayed out, and kept sending it back to be
+judged and fixed. Claude helped with the research and design, and did the coding, testing and writing with
+me. What Excel does was not taken from the AI's memory: it was measured on my own copy of Excel.
 
 ## Licence
 
