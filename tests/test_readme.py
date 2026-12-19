@@ -11,7 +11,7 @@ README = (ROOT / "README.md").read_text(encoding="utf-8")
 
 def test_every_claim_has_a_test():
     table = README.split("## Edge cases")[1].split("### Not handled")[0]
-    claims = [line for line in table.splitlines() if line.startswith("| ")][1:]
+    claims = re.findall(r"^\| (?!Claim).*", table, re.M)
     assert len(claims) > 15
     assert all(re.search(r"`test_\w+`", claim) for claim in claims)
 

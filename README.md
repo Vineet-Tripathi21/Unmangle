@@ -118,30 +118,36 @@ As a [pre-commit](https://pre-commit.com) hook, it stops damaged CSV files befor
 
 ## Edge cases, and the test behind each claim
 
-`tests/test_readme.py` fails if a test named here does not exist.
+The ten that matter most. `tests/test_readme.py` fails if a test named here does not exist.
 
 | Claim | Test |
 |---|---|
 | The obvious repairs fail on the file above, and Unmangle does not | `test_the_obvious_fixes_fail_and_unmangle_does_not` |
 | Every change real Excel made to 289 tricky values is explained, for both CSV formats and a second save (five exceptions, below) | `test_every_real_change_is_explained` |
 | 6,000 random values saved by real Excel, of which it changed more than 3,800, come back byte for byte | `test_6000_random_values_come_back_byte_for_byte` |
+| Near misses, such as `00123` → `124`, are edits | `test_human_edits_are_not_blamed_on_excel` |
+| Nothing is invented, for random tables | `test_nothing_is_ever_invented` |
+| **Empty:** empty files are refused, a lone header is fine | `test_empty_file_is_refused`, `test_header_only` |
+| **Malformed:** `.xlsx` named `.csv`, binary, broken UTF-8, unclosed quotes: a clear message, no output | `test_broken_file_is_refused` |
+| **Huge:** 100,000 rows, 10,000 columns, 10 MB cells | `test_100_000_rows_sorted_and_damaged`, `test_10_000_columns`, `test_10_megabyte_cells` |
+| **Ambiguous:** IDs that Excel made identical are not guessed | `test_ids_that_excel_made_identical_are_not_guessed_after_sorting`, `test_position_is_not_trusted_when_nothing_confirms_it` |
+| **Ambiguous:** `1-2` is 1 February or 2 January; the file decides, or you do | `test_region_is_inferred_from_the_dates_themselves`, `test_day_month_and_month_day_in_one_file` |
+
+<details>
+<summary><b>23 more claims and their tests</b></summary>
+
+| Claim | Test |
+|---|---|
 | No value is blamed for the damage of another: about 100,000 pairs | `test_no_value_is_blamed_for_the_damage_of_another` |
 | Zeros, long numbers, dates, formulas, times, money, percentages, encodings: one line each | `test_excel_damage_is_recognised` |
-| Near misses, such as `00123` → `124`, are edits | `test_human_edits_are_not_blamed_on_excel` |
 | Sorted, edited, deleted and added rows in a file saved by real Excel | `test_sorting_editing_deleting_and_adding_in_real_excel` |
 | A date column that somebody "fixed" into `36951` comes back | `test_a_column_reformatted_in_excel_comes_back_byte_for_byte` |
-| Nothing is invented, for random tables | `test_nothing_is_ever_invented` |
 | Damage is undone and edits survive, in any row order | `test_damage_is_undone_and_edits_survive_in_any_row_order` |
-| **Empty:** empty files are refused, a lone header is fine | `test_empty_file_is_refused`, `test_header_only` |
 | **Empty:** blank lines, and cells you cleared | `test_blank_lines_and_empty_cells`, `test_cell_cleared_by_a_person_stays_empty` |
-| **Malformed:** `.xlsx` named `.csv`, binary, broken UTF-8, unclosed quotes: a clear message, no output | `test_broken_file_is_refused` |
 | **Malformed:** any random bytes | `test_random_bytes_are_refused_politely_or_handled` |
 | **Malformed:** two unrelated files | `test_two_unrelated_files` |
 | **Malformed:** rows of different lengths, mixed line endings | `test_rows_of_different_lengths`, `test_mixed_line_endings` |
 | **Huge:** numbers of up to 400 digits, in every form | `test_numbers_of_any_length_do_not_crash` |
-| **Huge:** 100,000 rows, 10,000 columns, 10 MB cells | `test_100_000_rows_sorted_and_damaged`, `test_10_000_columns`, `test_10_megabyte_cells` |
-| **Ambiguous:** IDs that Excel made identical are not guessed | `test_ids_that_excel_made_identical_are_not_guessed_after_sorting`, `test_position_is_not_trusted_when_nothing_confirms_it` |
-| **Ambiguous:** `1-2` is 1 February or 2 January; the file decides, or you do | `test_region_is_inferred_from_the_dates_themselves`, `test_day_month_and_month_day_in_one_file` |
 | **Ambiguous:** damage that looks like an Excel in another language is a question | `test_damage_by_an_excel_in_another_language_is_questioned` |
 | **Ambiguous:** a date you typed, which Excel then rewrote in its own style, is a question | `test_a_newly_typed_date_that_excel_rewrote_is_questioned` |
 | **Ambiguous:** files given in the wrong order | `test_swapped_arguments_are_noticed` |
@@ -155,6 +161,8 @@ As a [pre-commit](https://pre-commit.com) hook, it stops damaged CSV files befor
 | The web page runs this same code, and shows cells as text only | `test_the_page_gets_the_repaired_file_and_the_report`, `test_untrusted_cells_cannot_become_markup` |
 | `--review` can settle a column with one answer | `test_one_review_answer_can_settle_a_whole_column` |
 | Formulas are parsed, never executed | `test_refuses_anything_else`, `test_overflow_is_an_error_not_a_hang` |
+
+</details>
 
 ### Not handled
 
