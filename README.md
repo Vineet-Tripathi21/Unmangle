@@ -8,7 +8,7 @@ changed, keeps what you changed, and asks when it cannot tell.
 
 - **[Try it in your browser](https://vineet-tripathi21.github.io/Unmangle/)**: nothing to install, and your
   files stay on your computer
-- **[Watch the video](https://drive.google.com/file/d/1JvuJDMaO__UrHOuRUoIFdI6R3OiJUr35/view)** (1:40)
+- **[Watch the video](https://drive.google.com/file/d/1LjS03J93_qw8y4OfmWD0jLJWx311jVmW/view)** (2:07)
 - **[Run it yourself](#try-it-on-the-command-line)**, or [run the tests](#run-the-tests): one command each
 
 Code Olympics Winter 2026 · Lane: **Precision** · Python 3.11+, no runtime dependencies
@@ -254,8 +254,8 @@ Unmangle was a combined effort between me and Claude Code (Claude Opus 5.5). I c
 lane, set the direction, decided which features went in or stayed out, and kept sending it back to be
 judged and fixed. Claude helped with the research and design, and did the coding, testing and writing with
 me. What Excel does was not taken from the AI's memory: it was measured on my own copy of Excel.
-The voice in the video is AI-generated too (ElevenLabs), and its screens are real screenshots, not one
-continuous recording.
+The video was made with Claude Code as well, and its voice is AI-generated (ElevenLabs). The tables, the
+tool's screens and its output in it are real; the bench around them is animated.
 
 ## Licence
 
